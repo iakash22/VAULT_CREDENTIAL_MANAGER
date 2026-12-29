@@ -1,5 +1,6 @@
 import { KEPT_VERSIONS, type EncryptedPayload, type SecretDetail, type SecretSummary, type SecretType, type SecretVersion, type SecretVersionDetail } from "@vault/types";
 import { Prisma, type PrismaClient, type Secret } from "@prisma/client";
+import { holdSession } from "../auth/sessions.js";
 import { HttpError } from "../httpError.js";
 
 function mapSecret(row: Secret): SecretDetail {
@@ -37,6 +38,7 @@ export function toSummary(row: SecretSummary): SecretSummary {
 
 export async function createSecret(
   db: PrismaClient,
+  sessionId: string,
   input: {
     workspaceId: string;
     userId: string;
@@ -47,18 +49,21 @@ export async function createSecret(
     encryptedPayload: EncryptedPayload;
   },
 ): Promise<SecretDetail> {
-  const row = await db.secret.create({
-    data: {
-      workspaceId: input.workspaceId,
-      userId: input.userId,
-      collectionId: input.collectionId ?? null,
-      secretType: input.secretType,
-      title: input.title,
-      tags: input.tags,
-      encryptedPayload: input.encryptedPayload as object,
-    },
+  return db.$transaction(async (tx) => {
+    await holdSession(tx, sessionId);
+    const row = await tx.secret.create({
+      data: {
+        workspaceId: input.workspaceId,
+        userId: input.userId,
+        collectionId: input.collectionId ?? null,
+        secretType: input.secretType,
+        title: input.title,
+        tags: input.tags,
+        encryptedPayload: input.encryptedPayload as object,
+      },
+    });
+    return mapSecret(row);
   });
-  return mapSecret(row);
 }
 
 export async function findSecretForUser(
@@ -76,6 +81,7 @@ export async function findSecretForUser(
 export interface SecretTarget {
   secretId: string;
   userId: string;
+  sessionId: string;
   revision: number;
 }
 
@@ -87,10 +93,11 @@ const CHANGED_ELSEWHERE = "This secret was changed somewhere else since you open
  */
 async function changeSecret(
   db: PrismaClient,
-  { secretId, userId, revision }: SecretTarget,
+  { secretId, userId, sessionId, revision }: SecretTarget,
   plan: (tx: Prisma.TransactionClient, current: Secret) => Promise<Prisma.SecretUncheckedUpdateManyInput>,
 ): Promise<SecretDetail> {
   return db.$transaction(async (tx) => {
+    await holdSession(tx, sessionId);
     const current = await tx.secret.findFirst({ where: { id: secretId, userId } });
     if (!current) {
       throw new HttpError(404, "Secret not found");

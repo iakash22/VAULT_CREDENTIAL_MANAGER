@@ -54,6 +54,35 @@ key. Locking the tab drops both the JWT and the encryption key from memory.
 
 **Lockout + rate limits** slow online guessing. They do not replace Argon2id.
 
+## Changing the master password
+
+`POST /auth/password` needs a valid session **and** the current auth verifier. Wrong
+guesses count towards the account lockout. One transaction replaces the auth hash, the
+salts and the wrapped vault key, and ends every session, so there is no half-changed state.
+
+There are two forms:
+
+1. **Same vault key.** Only the wrapping changes. Someone who already had the vault key,
+   or the old password and an old copy of the database, can still read new data
+   if they get hold of the database again.
+2. **New vault key.** For when the old password may be known. The browser re-encrypts every
+   secret, pending rotation and older version, opens each copy again to check it, and
+   uploads the copies to `key_change_items`. The live rows stay untouched until
+   `/auth/password` swaps them all in, in the same transaction.
+
+Rules the second form depends on:
+
+- Every write of vault ciphertext calls `holdSession` first, inside its transaction. The swap
+  locks and then deletes the user's sessions, so a late save encrypted with the old key
+  gets a 401 instead of landing in the new vault. **A new write path must do the same.**
+- The swap is refused while any item lacks a copy of its current `revision`. Anything that
+  replaces `encrypted_payload` or `pending_payload` must therefore raise `revision`.
+- The server can't check that a copy was made correctly. It only sees ciphertext. The
+  browser does that check before it asks for the swap.
+
+Neither form reaches data that was already copied. Database backups still open with the
+password that was in use when they were made.
+
 ## What the database stores
 
 **`users`**: username, server auth hash, server salt, client KDF parameters,
@@ -74,6 +103,10 @@ value changed and how often a secret was saved, because the browser reports it.
 **`secret_versions`**: up to 25 older contents per secret, each an `EncryptedPayload`
 under the same vault key, with the dates it was set and replaced. A replaced password
 stays here until its version is deleted, the limit removes it, or the secret is deleted.
+
+**`key_changes` and `key_change_items`**: copies of the vault encrypted with a new vault key,
+only while a change is being prepared. They belong to one session and are deleted with it.
+They need about as much room as the secrets themselves.
 
 ## Known JavaScript limitation
 

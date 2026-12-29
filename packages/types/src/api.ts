@@ -9,8 +9,11 @@ export const API_PATHS = {
   authMe: `/api/${API_VERSION}/auth/me`,
   authRefresh: `/api/${API_VERSION}/auth/refresh`,
   authLogout: `/api/${API_VERSION}/auth/logout`,
+  authPassword: `/api/${API_VERSION}/auth/password`,
   authLogoutAll: `/api/${API_VERSION}/auth/logout-all`,
   vaultKey: `/api/${API_VERSION}/vault/key`,
+  vaultKeyChange: `/api/${API_VERSION}/vault/key-change`,
+  vaultKeyChangeItems: (changeId: string) => `/api/${API_VERSION}/vault/key-change/${changeId}`,
   workspaces: `/api/${API_VERSION}/workspaces`,
   workspaceTree: (workspaceId: string) => `/api/${API_VERSION}/workspaces/${workspaceId}/tree`,
   workspaceCollections: (workspaceId: string) =>

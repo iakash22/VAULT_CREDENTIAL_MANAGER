@@ -16,7 +16,11 @@ export {
 } from "./domain.js";
 export {
   type EncryptedPayload,
+  type KeyChangeCopy,
+  type KeyChangeItem,
+  type KeyChangePage,
   type PutVaultKeyRequest,
+  type SendCopiesRequest,
   type VaultKeyResponse,
 } from "./crypto.js";
 export {
@@ -64,6 +68,7 @@ export {
   validateUsername,
   type AuthSessionResponse,
   type AuthUser,
+  type ChangePasswordRequest,
   type KdfParamsResponse,
   type LoginRequest,
   type PublicKdfParams,

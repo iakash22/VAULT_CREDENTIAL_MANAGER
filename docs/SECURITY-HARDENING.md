@@ -54,7 +54,7 @@ This document maps **attack vectors** to the **controls** implemented in Vault.
 **Protections:**
 - Fastify **@fastify/rate-limit** globally.
 - Stricter limits on auth routes.
-- Request **body size cap** (64 KB in `app.ts`).
+- Request **body size cap** (64 KB in `app.ts`; 1 MB for uploading copies during a vault key change, signed-in only, with its own limit of 600 a minute).
 - Zod validation rejects malformed payloads early.
 
 ### 6. Database breach (server not trusted)

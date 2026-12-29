@@ -56,6 +56,16 @@ export const loginBodySchema = z.object({
   authVerifier,
 });
 
+export const changePasswordBodySchema = z.object({
+  currentVerifier: authVerifier,
+  authVerifier,
+  kdf,
+  wrappedKey,
+  keyChangeId: z.string().uuid().optional(),
+});
+
+export const startKeyChangeBodySchema = z.object({ currentVerifier: authVerifier });
+
 export const kdfQuerySchema = z.object({
   username,
 });

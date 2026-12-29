@@ -47,6 +47,20 @@ function GettingStarted() {
 
       <H2 id="lock">Lock it when you leave</H2>
       <P>Select <B>Lock</B> in the sidebar, or the padlock at the top on a phone. Vault also locks by itself after {plural(IDLE_LOCK_MINUTES, "idle minute")}, and whenever you reload or close the tab.</P>
+
+      <H2 id="password">Change the master password</H2>
+      <Steps
+        items={[
+          <>Open <B>Settings</B> and select <B>Change master password</B>.</>,
+          <>Enter the current password, then the new one twice.</>,
+          <>If anyone may have learned the old one, turn on <B>Someone may know my old password</B>.</>,
+          <>Write the new password down and store it somewhere physically safe.</>,
+        ]}
+      />
+      <P>This device stays unlocked and every other device is locked. If something goes wrong halfway, nothing changes and the old password still works.</P>
+      <P>Turning on that choice also makes a new vault key and encrypts every secret and older version again. A large vault can take a few minutes, so keep the tab open until it finishes. The server needs about as much free space as your secrets already use.</P>
+      <Note tone="warn">Neither way reaches what someone has already copied. If they may have opened your vault, change the passwords you keep in it too.</Note>
+      <P>Database backups open with the password you had when they were made. Keep the old one for as long as you keep those backups.</P>
     </>
   );
 }
@@ -242,7 +256,7 @@ function Maintain() {
       <H2 id="backup">Back up</H2>
       <Code>{`${COMPOSE} exec -T postgres pg_dump -U vault vault > backup.sql`}</Code>
       <P>The contents of your secrets stay encrypted in this file, but names, tags and folders are readable. Keep copies somewhere other than the server, and protect them.</P>
-      <Note>A backup is only useful with your master password. Try restoring one on a spare server before you depend on it.</Note>
+      <Note>A backup is only useful with the master password you had when it was made. Try restoring one on a spare server before you depend on it.</Note>
 
       <H2 id="update">Update</H2>
       <P>Back up first, then:</P>
@@ -313,7 +327,6 @@ function Limits() {
           ["Second factor at sign-in", "Use a long, unique master password. Consider keeping the server on a private network."],
           ["Moving a secret to another workspace", "Add it there, then delete the old one"],
           ["Changing a password at the service for you", <>Change it there yourself during a <A key="r" href="/docs/secrets#rotate">rotation</A></>],
-          ["Changing the master password", "Nothing can be done in the app yet, so choose carefully"],
           ["Sharing with other people", "Vault is for one person at the moment"],
           ["Export and backup in the app", <>Back up the database. See <A key="b" href="/docs/maintain">Updates and backups</A>.</>],
           ["Importing from another manager", "Add secrets by hand"],
@@ -341,8 +354,8 @@ export const ARTICLES: Article[] = [
     group: "Using Vault",
     Body: GettingStarted,
     summary: "Create your vault, save a first secret and lock it.",
-    words: "sign up register account master password username begin first login forgot",
-    sections: [section("create", "Create your vault"), section("first-secret", "Save your first secret"), section("lock", "Lock it when you leave")],
+    words: "sign up register account master password username begin first login forgot change new leaked stolen",
+    sections: [section("create", "Create your vault"), section("first-secret", "Save your first secret"), section("lock", "Lock it when you leave"), section("password", "Change the master password")],
   },
   {
     slug: "secrets",
@@ -386,7 +399,7 @@ export const ARTICLES: Article[] = [
     group: "Using Vault",
     Body: Limits,
     summary: "Missing features, and what to do meanwhile.",
-    words: "missing features roadmap two factor 2fa mfa share team export import change password mobile extension cli recovery",
+    words: "missing features roadmap two factor 2fa mfa share team export import mobile extension cli recovery",
     sections: [section("missing", "Not available yet"), section("never", "Not possible by design")],
   },
   {

@@ -2,6 +2,7 @@ import {
   API_PATHS,
   type AuthSessionResponse,
   type AuthUser,
+  type ChangePasswordRequest,
   type KdfParamsResponse,
   type RegisterRequest,
 } from "@vault/types";
@@ -24,6 +25,10 @@ export function loginAccount(username: string, authVerifier: string): Promise<Au
     method: "POST",
     body: JSON.stringify({ username, authVerifier }),
   });
+}
+
+export function changePassword(token: string, body: ChangePasswordRequest): Promise<AuthSessionResponse> {
+  return request<AuthSessionResponse>(API_PATHS.authPassword, { method: "POST", token, body: JSON.stringify(body) });
 }
 
 export function fetchMe(token: string): Promise<AuthUser> {

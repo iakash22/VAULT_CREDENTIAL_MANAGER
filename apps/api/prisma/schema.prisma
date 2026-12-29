@@ -24,6 +24,7 @@ model User {
 
   vaultKey   UserVaultKey?
   sessions   Session[]
+  keyChange  KeyChange?
   workspaces Workspace[]
   collections Collection[]
   secrets    Secret[]
@@ -48,10 +49,41 @@ model Session {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  keyChange KeyChange?
 
   @@index([userId])
   @@map("sessions")
+}
+
+/// A new vault key being prepared. Removed when it is finished, cancelled, or its session ends.
+model KeyChange {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @unique @map("user_id") @db.Uuid
+  sessionId String   @unique @map("session_id") @db.Uuid
+  startedAt DateTime @default(now()) @map("started_at") @db.Timestamptz(6)
+
+  user    User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session Session         @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  items   KeyChangeItem[]
+
+  @@map("key_changes")
+}
+
+/// Contents encrypted with the new key, waiting to be swapped in together.
+model KeyChangeItem {
+  changeId         String @map("change_id") @db.Uuid
+  /// "secret", "pending" or "version"
+  kind             String
+  itemId           String @map("item_id") @db.Uuid
+  /// The copy is out of date once the original has moved on from this.
+  revision         Int
+  encryptedPayload Json   @map("encrypted_payload")
+
+  change KeyChange @relation(fields: [changeId], references: [id], onDelete: Cascade)
+
+  @@id([changeId, kind, itemId])
+  @@map("key_change_items")
 }
 
 model Workspace {

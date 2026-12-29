@@ -93,7 +93,7 @@ export async function secretsRoutes(app: FastifyInstance): Promise<void> {
       }
     }
 
-    const secret = await createSecret(db, {
+    const secret = await createSecret(db, request.user.sessionId, {
       workspaceId: params.workspaceId,
       userId: request.user.id,
       collectionId: body.collectionId ?? null,
@@ -125,7 +125,7 @@ export async function secretsRoutes(app: FastifyInstance): Promise<void> {
       throw new HttpError(401, "Unauthorized");
     }
     const db = requireDb(app.db);
-    const userId = request.user.id;
+    const { id: userId, sessionId } = request.user;
     const { secretId } = parseSecretParams(request.params);
     const { revision, ...change } = parseOrThrow(updateSecretBodySchema, request.body);
     const current = await findSecretForUser(db, secretId, userId);
@@ -136,7 +136,7 @@ export async function secretsRoutes(app: FastifyInstance): Promise<void> {
     if (collectionId && !(await findCollectionForUser(db, collectionId, userId, current.workspaceId))) {
       throw new HttpError(404, "Collection not found in this workspace");
     }
-    return updateSecret(db, { secretId, userId, revision }, { ...change, collectionId });
+    return updateSecret(db, { secretId, userId, sessionId, revision }, { ...change, collectionId });
   });
 
   app.put("/secrets/:secretId/rotation", async (request) => {
@@ -145,7 +145,7 @@ export async function secretsRoutes(app: FastifyInstance): Promise<void> {
     }
     const { secretId } = parseSecretParams(request.params);
     const { revision, encryptedPayload } = parseOrThrow(startRotationBodySchema, request.body);
-    return startRotation(requireDb(app.db), { secretId, userId: request.user.id, revision }, encryptedPayload);
+    return startRotation(requireDb(app.db), { secretId, userId: request.user.id, sessionId: request.user.sessionId, revision }, encryptedPayload);
   });
 
   app.delete("/secrets/:secretId/rotation", async (request) => {
@@ -154,7 +154,7 @@ export async function secretsRoutes(app: FastifyInstance): Promise<void> {
     }
     const { secretId } = parseSecretParams(request.params);
     const { revision } = parseOrThrow(revisionSchema, request.query);
-    return cancelRotation(requireDb(app.db), { secretId, userId: request.user.id, revision });
+    return cancelRotation(requireDb(app.db), { secretId, userId: request.user.id, sessionId: request.user.sessionId, revision });
   });
 
   app.get("/secrets/:secretId/versions", async (request) => {
@@ -183,7 +183,7 @@ export async function secretsRoutes(app: FastifyInstance): Promise<void> {
     }
     const { secretId, versionId } = parseOrThrow(versionParamsSchema, request.params);
     const { revision } = parseOrThrow(revisionSchema, request.body);
-    return restoreVersion(requireDb(app.db), { secretId, userId: request.user.id, revision }, versionId);
+    return restoreVersion(requireDb(app.db), { secretId, userId: request.user.id, sessionId: request.user.sessionId, revision }, versionId);
   });
 
   app.delete("/secrets/:secretId/versions/:versionId", async (request, reply) => {

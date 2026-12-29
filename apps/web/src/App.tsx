@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Session } from "./auth/authContext";
 import { useAuth } from "./auth/useAuth";
+import { ChangePasswordDialog } from "./components/ChangePasswordDialog";
 import { RotateDialog } from "./components/RotateDialog";
 import { AddSecretDialog, EditSecretDialog } from "./components/SecretDialog";
 import { AppShell } from "./components/AppShell";
@@ -66,7 +67,7 @@ export function App() {
   );
 }
 
-type Overlay = { kind: "search" } | { kind: "add"; folderId?: string } | { kind: "edit" | "rotate"; secretId: string } | { kind: "workspace" };
+type Overlay = { kind: "search" } | { kind: "add"; folderId?: string } | { kind: "edit" | "rotate"; secretId: string } | { kind: "workspace" | "password" };
 
 interface VaultProps {
   session: Session;
@@ -120,6 +121,7 @@ function Vault({ session, lock, trail, onMove }: VaultProps) {
       openEditSecret: (secretId) => setOverlay({ kind: "edit", secretId }),
       openRotateSecret: (secretId) => setOverlay({ kind: "rotate", secretId }),
       openNewWorkspace: () => setOverlay({ kind: "workspace" }),
+      openChangePassword: () => setOverlay({ kind: "password" }),
     }),
     [hasWorkspace, lock, navigate, route],
   );
@@ -146,6 +148,7 @@ function Vault({ session, lock, trail, onMove }: VaultProps) {
       {overlay?.kind === "add" ? <AddSecretDialog initialFolderId={overlay.folderId} onClose={close} /> : null}
       {overlay?.kind === "edit" ? <EditSecretDialog secretId={overlay.secretId} onClose={close} /> : null}
       {overlay?.kind === "rotate" ? <RotateDialog secretId={overlay.secretId} onClose={close} /> : null}
+      {overlay?.kind === "password" ? <ChangePasswordDialog session={session} onClose={close} /> : null}
       {overlay?.kind === "workspace" ? (
         <NameDialog title="New workspace" label="Workspace name" placeholder="Office" submitLabel="Create workspace" onSubmit={addWorkspace} onClose={close} />
       ) : null}

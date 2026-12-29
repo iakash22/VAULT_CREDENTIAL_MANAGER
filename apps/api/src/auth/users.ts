@@ -52,28 +52,34 @@ export async function findUserByUsername(db: PrismaClient, username: string): Pr
   return row ? mapUser(row) : null;
 }
 
+export interface PasswordRecord {
+  authHash: string;
+  authSalt: string;
+  kdf: PublicKdfParams;
+}
+
+export function passwordColumns({ authHash, authSalt, kdf }: PasswordRecord) {
+  return {
+    authHash,
+    authSalt,
+    kdfAlgorithm: kdf.algorithm,
+    kdfSalt: kdf.salt,
+    kdfMemoryKib: kdf.memoryKiB,
+    kdfIterations: kdf.iterations,
+    kdfParallelism: kdf.parallelism,
+    kdfHashLength: kdf.hashLength,
+  };
+}
+
 /** Saves the account and its wrapped vault key in one transaction: both exist or neither does. */
 export async function insertUser(
   db: Pick<PrismaClient, "user">,
-  input: {
-    username: string;
-    authHash: string;
-    authSalt: string;
-    kdf: PublicKdfParams;
-    wrappedKey: EncryptedPayload;
-  },
+  input: PasswordRecord & { username: string; wrappedKey: EncryptedPayload },
 ): Promise<UserRecord> {
   const row = await db.user.create({
     data: {
       username: input.username,
-      authHash: input.authHash,
-      authSalt: input.authSalt,
-      kdfAlgorithm: input.kdf.algorithm,
-      kdfSalt: input.kdf.salt,
-      kdfMemoryKib: input.kdf.memoryKiB,
-      kdfIterations: input.kdf.iterations,
-      kdfParallelism: input.kdf.parallelism,
-      kdfHashLength: input.kdf.hashLength,
+      ...passwordColumns(input),
       vaultKey: { create: { wrappedKey: input.wrappedKey as object } },
     },
   });

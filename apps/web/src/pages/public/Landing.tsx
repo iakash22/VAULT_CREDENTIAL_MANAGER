@@ -86,7 +86,7 @@ export function LandingPage({ unlocked }: { unlocked: boolean }) {
           </div>
           <div>
             <h3 className="text-lg font-semibold">What Vault doesn’t do yet</h3>
-            <p className="mt-2 max-w-[48ch] leading-7 text-mute">There is no second factor at sign-in, no sharing, and no way to change or recover the master password. If you need those today, pick another tool.</p>
+            <p className="mt-2 max-w-[48ch] leading-7 text-mute">There is no second factor at sign-in, no sharing, and no way to recover a forgotten master password. If you need those today, pick another tool.</p>
             <Link href="/docs/limits" className="mt-4 inline-block font-semibold underline decoration-white/30 underline-offset-4 hover:decoration-accent-300">See every limit</Link>
           </div>
         </Surface>

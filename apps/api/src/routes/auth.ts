@@ -2,23 +2,21 @@ import { Prisma } from "@prisma/client";
 import { KDF_DEFAULTS } from "@vault/crypto";
 import type { FastifyInstance } from "fastify";
 import { dummyKdfParams } from "../auth/dummyKdf.js";
-import { kdfQuerySchema, loginBodySchema, parseOrThrow, registerBodySchema } from "../auth/schemas.js";
-import { endAllSessions, endSession, renewSession, startSession } from "../auth/sessions.js";
+import { changePasswordBodySchema, kdfQuerySchema, loginBodySchema, parseOrThrow, registerBodySchema } from "../auth/schemas.js";
+import { changePassword, endAllSessions, endSession, renewSession, startSession } from "../auth/sessions.js";
 import {
   countUsers,
   findUserByUsername,
   insertUser,
-  recordFailedLogin,
-  resetFailedLogins,
 } from "../auth/users.js";
-import { hashAuthVerifier, verifiersMatch } from "../auth/verifier.js";
+import { checkPassword, hashAuthVerifier } from "../auth/verifier.js";
 import { HttpError, requireDb } from "../httpError.js";
 
 function hasPasswordField(body: unknown): boolean {
   return Boolean(body && typeof body === "object" && ("password" in body || "masterPassword" in body));
 }
 
-const AUTH_RATE_LIMIT = {
+export const AUTH_RATE_LIMIT = {
   max: 10,
   timeWindow: "15 minutes",
 } as const;
@@ -28,6 +26,9 @@ const REFRESH_RATE_LIMIT = {
   max: 120,
   timeWindow: "15 minutes",
 } as const;
+
+/** Sent with 403, because a 401 would tell the browser that its session has ended. */
+export const WRONG_CURRENT_PASSWORD = "That isn't your current master password.";
 
 const OWNER_EXISTS = "This vault already has an owner. Unlock it instead.";
 
@@ -96,31 +97,27 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     const db = requireDb(app.db);
     const body = parseOrThrow(loginBodySchema, request.body);
     const user = await findUserByUsername(db, body.username);
-
-    const hashed = await hashAuthVerifier(body.authVerifier, user?.authSalt);
-    const ok = Boolean(user && verifiersMatch(hashed.hash, user.authHash));
-
-    if (!user || !ok) {
-      if (user) {
-        if (user.lockedUntil && user.lockedUntil.getTime() > Date.now()) {
-          throw new HttpError(423, "Account is locked. Try again later.");
-        }
-        await recordFailedLogin(
-          db,
-          user.id,
-          app.config.AUTH_LOCKOUT_THRESHOLD,
-          app.config.AUTH_LOCKOUT_MINUTES,
-        );
-      }
+    if (!(await checkPassword(db, user, body.authVerifier, app.config)) || !user) {
       throw new HttpError(401, "Invalid username or password");
     }
-
-    if (user.lockedUntil && user.lockedUntil.getTime() > Date.now()) {
-      throw new HttpError(423, "Account is locked. Try again later.");
-    }
-
-    await resetFailedLogins(db, user.id);
     return startSession(db, user, app.config);
+  });
+
+  app.post("/password", { preHandler: app.authenticate, config: { rateLimit: AUTH_RATE_LIMIT } }, async (request) => {
+    if (!request.user) {
+      throw new HttpError(401, "Unauthorized");
+    }
+    const db = requireDb(app.db);
+    const body = parseOrThrow(changePasswordBodySchema, request.body);
+    assertClientKdfStrength(body.kdf.memoryKiB, body.kdf.iterations, app.config.NODE_ENV);
+    const user = await findUserByUsername(db, request.user.username);
+    if (!(await checkPassword(db, user, body.currentVerifier, app.config)) || !user) {
+      throw new HttpError(403, WRONG_CURRENT_PASSWORD);
+    }
+    const hashed = await hashAuthVerifier(body.authVerifier);
+    const next = { authHash: hashed.hash, authSalt: hashed.salt, kdf: body.kdf, wrappedKey: body.wrappedKey };
+    const keyChange = body.keyChangeId ? { id: body.keyChangeId, sessionId: request.user.sessionId } : undefined;
+    return changePassword(db, user, next, app.config, keyChange);
   });
 
   app.get("/kdf-params", { config: { rateLimit: AUTH_RATE_LIMIT } }, async (request) => {

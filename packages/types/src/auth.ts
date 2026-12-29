@@ -45,6 +45,17 @@ export interface LoginRequest {
   authVerifier: string;
 }
 
+/** The current password is proved again, so an unlocked tab alone isn't enough. */
+export interface ChangePasswordRequest {
+  currentVerifier: string;
+  authVerifier: string;
+  kdf: PublicKdfParams;
+  /** The vault key, locked with the new password. */
+  wrappedKey: EncryptedPayload;
+  /** Set when the vault key itself is new. Swaps in the copies made with it. */
+  keyChangeId?: string;
+}
+
 export function validateMasterPassword(password: string): string | null {
   if (typeof password !== "string") {
     return "Password is required";

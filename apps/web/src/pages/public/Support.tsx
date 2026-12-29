@@ -13,6 +13,8 @@ const PROBLEMS: Array<{ group: string; items: Array<{ q: string; a: ReactNode }>
     group: "Signing in",
     items: [
       { q: "I forgot my master password", a: <>It can’t be reset, and the secrets can’t be recovered. Check anywhere you may have written it down, then check Caps Lock and your keyboard language. If it’s gone, whoever runs the server has to start a new, empty vault.</> },
+      { q: "Someone may know my master password", a: <>Change it in Settings and turn on <B>Someone may know my old password</B>. Then change the passwords you keep in the vault, because they may already have been copied. See <A href="/docs/getting-started#password">Change the master password</A>.</> },
+      { q: "The connection dropped while I was changing it", a: <>Either everything changed or nothing did. Try the new password first. If it doesn’t work, the old one still does.</> },
       { q: "“That username and master password don’t match”", a: <>Check the username too, because the message is the same when that is wrong. After 8 wrong passwords the account locks for 15 minutes.</> },
       { q: "“This account is locked for a while”", a: <>Wait 15 minutes, then sign in with the right password. If the wrong attempts weren’t yours, someone may be guessing, so consider putting the server on a private network.</> },
       { q: "“Too many attempts”", a: <>The server limits how often you can try to sign in or sign up. Wait 15 minutes.</> },

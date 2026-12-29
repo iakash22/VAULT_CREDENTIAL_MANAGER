@@ -18,6 +18,22 @@ export const putVaultKeyBodySchema = z.object({
   wrappedKey: encryptedPayload,
 });
 
+export const keyChangeParamsSchema = z.object({ changeId: z.string().uuid("changeId must be a UUID") });
+
+export const keyChangeCopiesBodySchema = z.object({
+  copies: z
+    .array(
+      z.object({
+        kind: z.enum(["secret", "pending", "version"]),
+        id: z.string().uuid(),
+        revision: z.number().int().positive(),
+        encryptedPayload,
+      }),
+    )
+    .max(200),
+  more: z.boolean().optional(),
+});
+
 export type PutVaultKeyBody = z.infer<typeof putVaultKeyBodySchema>;
 
 export function parseEncryptedPayload(data: unknown): ReturnType<typeof validateEncryptedPayload> {

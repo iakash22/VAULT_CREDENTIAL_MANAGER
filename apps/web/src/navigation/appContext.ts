@@ -10,6 +10,7 @@ export interface AppActions {
   openEditSecret: (secretId: string) => void;
   openRotateSecret: (secretId: string) => void;
   openNewWorkspace: () => void;
+  openChangePassword: () => void;
   lock: () => void;
 }
 

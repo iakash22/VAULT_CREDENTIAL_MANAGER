@@ -130,6 +130,25 @@ export async function migrate(db: PrismaClient): Promise<void> {
     `CREATE UNIQUE INDEX IF NOT EXISTS secret_versions_secret_id_revision_key ON secret_versions(secret_id, revision);`,
   );
 
+  await db.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS key_changes (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      user_id UUID NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+      session_id UUID NOT NULL UNIQUE REFERENCES sessions(id) ON DELETE CASCADE,
+      started_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+  `);
+  await db.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS key_change_items (
+      change_id UUID NOT NULL REFERENCES key_changes(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL,
+      item_id UUID NOT NULL,
+      revision INTEGER NOT NULL,
+      encrypted_payload JSONB NOT NULL,
+      PRIMARY KEY (change_id, kind, item_id)
+    );
+  `);
+
   await db.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS workspaces_user_id_idx ON workspaces(user_id);`);
   await db.$executeRawUnsafe(
     `CREATE INDEX IF NOT EXISTS collections_workspace_id_idx ON collections(workspace_id);`,

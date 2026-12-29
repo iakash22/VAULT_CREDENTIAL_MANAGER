@@ -11,7 +11,7 @@ import { plural } from "../lib/format";
 import { CLIPBOARD_CLEAR_MS, IDLE_LOCK_MINUTES } from "../lib/securityConfig";
 import { useApp } from "../navigation/appContext";
 
-const MISSING = ["Second factor at sign-in", "Sharing with other people", "Changing the master password", "Export and backup from the app", "Command line and integrations"];
+const MISSING = ["Second factor at sign-in", "Sharing with other people", "Export and backup from the app", "Command line and integrations"];
 
 interface CheckResult {
   ok: boolean;
@@ -19,7 +19,7 @@ interface CheckResult {
 }
 
 export function SettingsPage({ session }: { session: Session }) {
-  const { lock } = useApp();
+  const { lock, openChangePassword } = useApp();
 
   async function lockEverywhere(): Promise<CheckResult> {
     try {
@@ -63,10 +63,16 @@ export function SettingsPage({ session }: { session: Session }) {
               </p>
             </div>
           </div>
-          <button type="button" onClick={lock} className="btn btn-primary">
-            <Icon name="lock" />
-            Lock now
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={openChangePassword} className="btn btn-glass">
+              <Icon name="key" />
+              Change master password
+            </button>
+            <button type="button" onClick={lock} className="btn btn-primary">
+              <Icon name="lock" />
+              Lock now
+            </button>
+          </div>
         </Surface>
         <AppearancePanel />
         <Surface label="Checks and sessions" className="p-5 md:p-6">

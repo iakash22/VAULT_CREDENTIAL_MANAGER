@@ -21,7 +21,7 @@ export function SecurityModelPage() {
             ["You leave the vault open on your desk", `It locks after ${plural(IDLE_LOCK_MINUTES, "idle minute")}. Until then, anyone at your screen can use it.`, "Partly"],
             ["Malware or a bad browser extension runs on your device", "Whatever you can see. It can read the page and your keystrokes.", "No"],
             ["Someone takes over the server and changes the web app", "They could serve a page that captures your password the next time you sign in.", "No"],
-            ["Someone learns your master password", "Everything, because there is no second factor yet.", "No"],
+            ["Someone learns your master password", "Everything, because there is no second factor yet. Changing the password with a new vault key shuts them out of what you save from then on, but not out of anything they copied.", "No"],
           ]}
         />
         <P>Two of those are true of every web-based vault: you trust your own device, and you trust the server to deliver honest code. Running the server yourself is how you control the second one.</P>
@@ -61,6 +61,7 @@ export function SecurityModelPage() {
           items={[
             <><B>Use a long master password.</B> The minimum is {MASTER_PASSWORD_MIN} characters. Four or more random words is easier to remember and harder to guess.</>,
             <><B>Don’t reuse it.</B> If another site leaks it, your vault is open too.</>,
+            <><B>Change it if someone may know it.</B> See <A href="/docs/getting-started#password">Change the master password</A>.</>,
             <><B>Keep the server updated</B> and back up its database. See <A href="/docs/maintain">Updates and backups</A>.</>,
           ]}
         />

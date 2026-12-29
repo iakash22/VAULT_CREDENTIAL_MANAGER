@@ -14,6 +14,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSessionState] = useState<Session | null>(null);
   const lastActivityRef = useRef(Date.now());
   const tokenRef = useRef<string | null>(null);
+  const keepOpenRef = useRef(0);
 
   const lock = useCallback(() => {
     if (tokenRef.current) {
@@ -23,6 +24,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     clearCopiedSecret();
     setSessionState(null);
+  }, []);
+
+  const keepOpen = useCallback(() => {
+    keepOpenRef.current += 1;
+    return () => {
+      keepOpenRef.current -= 1;
+      // The idle time counts from here.
+      lastActivityRef.current = Date.now();
+    };
   }, []);
 
   const setSession = useCallback((next: Session) => {
@@ -100,7 +110,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     const interval = window.setInterval(() => {
-      if (Date.now() - lastActivityRef.current >= IDLE_LOCK_MS) {
+      if (keepOpenRef.current === 0 && Date.now() - lastActivityRef.current >= IDLE_LOCK_MS) {
         lock();
       }
     }, 10_000);
@@ -119,7 +129,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return undefined;
     }
     const onVisibility = () => {
-      if (document.hidden && Date.now() - lastActivityRef.current >= IDLE_LOCK_MS) {
+      if (document.hidden && keepOpenRef.current === 0 && Date.now() - lastActivityRef.current >= IDLE_LOCK_MS) {
         lock();
       }
     };
@@ -128,8 +138,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [lock, session]);
 
   const value = useMemo(
-    () => ({ session, setSession, lock }),
-    [lock, session, setSession],
+    () => ({ session, setSession, lock, keepOpen }),
+    [keepOpen, lock, session, setSession],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

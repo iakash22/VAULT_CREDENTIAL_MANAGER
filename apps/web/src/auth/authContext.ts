@@ -14,6 +14,8 @@ export interface AuthContextValue {
   session: Session | null;
   setSession: (session: Session) => void;
   lock: () => void;
+  /** Holds off the idle lock while something long is running. Call the result when it is done. */
+  keepOpen: () => () => void;
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null);
