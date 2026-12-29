@@ -28,7 +28,7 @@ export function SecurityModelPage() {
 
         <H2 id="readable">What the server can read</H2>
         <P>Some details are stored unencrypted so the vault can list and sort your secrets:</P>
-        <Bullets items={["Your username and when the account was made", "Workspace and folder names", "Each secret’s name, tags, type, and created and updated dates"]} />
+        <Bullets items={["Your username and when the account was made", "Workspace and folder names", "Each secret’s name, tags, type, and created and updated dates", "How many older versions a secret has, when each was replaced, and whether a rotation is under way"]} />
         <P><B>Never put a secret in a name or a tag.</B> Use the notes field, which is encrypted.</P>
 
         <H2 id="algorithms">The cryptography</H2>

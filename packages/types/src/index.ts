@@ -30,6 +30,7 @@ export {
   type WorkspacesResponse,
 } from "./hierarchy.js";
 export {
+  KEPT_VERSIONS,
   SECRET_TYPE_LABELS,
   SECRET_TYPES,
   type CloudSecretData,
@@ -45,8 +46,13 @@ export {
   type SecretSummary,
   type SecretsListResponse,
   type SecretType,
+  type SecretVersion,
+  type SecretVersionDetail,
+  type SecretVersionsResponse,
   type SshSecretData,
+  type StartRotationRequest,
   type TokenSecretData,
+  type UpdateSecretRequest,
 } from "./secrets.js";
 export {
   MASTER_PASSWORD_MAX,

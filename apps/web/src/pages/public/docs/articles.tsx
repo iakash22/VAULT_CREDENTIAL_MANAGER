@@ -1,4 +1,4 @@
-import { MASTER_PASSWORD_MIN, USERNAME_MAX, USERNAME_MIN } from "@vault/types";
+import { KEPT_VERSIONS, MASTER_PASSWORD_MIN, USERNAME_MAX, USERNAME_MIN } from "@vault/types";
 import type { ReactNode } from "react";
 import { plural } from "../../../lib/format";
 import { CLIPBOARD_CLEAR_MS, IDLE_LOCK_MINUTES, STALE_DAYS } from "../../../lib/securityConfig";
@@ -86,11 +86,26 @@ function Secrets() {
       <H2 id="env">Environment variables</H2>
       <P>Enter one <Mono>KEY=value</Mono> per line. Blank lines and lines starting with <Mono>#</Mono> are skipped. <B>Copy as .env</B> gives you the set back, ready to paste into a file.</P>
 
-      <H2 id="change">Change or delete</H2>
-      <P>A saved secret can’t be edited yet. To change one, add a new secret with the new value, check it, then delete the old one. Deleting is permanent.</P>
+      <H2 id="change">Edit or delete</H2>
+      <P>Open the secret and select <B>Edit</B>. You can change everything except its type and workspace. If it was changed on another device after you opened it, Vault refuses the save and keeps what you typed on screen, so nothing is overwritten.</P>
+      <P>Deleting a secret also deletes its history, permanently.</P>
+
+      <H2 id="history">Go back to an older version</H2>
+      <P>When you change what is inside a secret, the old contents go into <B>History</B> at the bottom of its page. You can reveal, copy, restore or delete each version. Restoring puts the current contents into History first. Changing only the name, tags or folder doesn’t add a version.</P>
+      <P>Vault keeps the last {KEPT_VERSIONS} versions of each secret, encrypted like the rest. An old password stays there until you delete that version or it passes the limit.</P>
+
+      <H2 id="rotate">Rotate a password, key or token</H2>
+      <Steps
+        items={[
+          <>Open the secret, select <B>Rotate</B>, and enter or generate the new value. It’s saved next to the current one, so locking the vault halfway doesn’t lose it.</>,
+          <>Change it at the service. The secret’s page has both values ready to copy. Vault can’t do this step for you.</>,
+          <>Check that the new value works, then select <B>Finish rotation</B>. The old one goes into History. <B>Cancel rotation</B> removes the new value instead.</>,
+        ]}
+      />
+      <P>If a database’s saved connection string contains the old password, Vault fills in the new one. For SSH, make the new key pair on your own computer. Environment files and documents have no single value to rotate, so use <B>Edit</B>.</P>
 
       <H2 id="stale">Find old credentials</H2>
-      <P>The Security page inside the vault lists anything saved {STALE_DAYS} or more days ago, oldest first. It goes by save date only and doesn’t check for leaked or reused passwords.</P>
+      <P>The Security page inside the vault lists every secret whose password, key, token or contents last changed {STALE_DAYS} or more days ago, oldest first, with a button to change it. Unfinished rotations are at the top. Editing a name, tag or note doesn’t reset the date. It doesn’t check for leaked or reused passwords.</P>
 
       <H2 id="size">Size limits</H2>
       <P>One secret holds about 46 KB of text. Files can be up to 32 KB, because encoding and encryption make them larger.</P>
@@ -296,7 +311,8 @@ function Limits() {
         head={["Feature", "What to do meanwhile"]}
         rows={[
           ["Second factor at sign-in", "Use a long, unique master password. Consider keeping the server on a private network."],
-          ["Editing a saved secret", "Add a new one, then delete the old one"],
+          ["Moving a secret to another workspace", "Add it there, then delete the old one"],
+          ["Changing a password at the service for you", <>Change it there yourself during a <A key="r" href="/docs/secrets#rotate">rotation</A></>],
           ["Changing the master password", "Nothing can be done in the app yet, so choose carefully"],
           ["Sharing with other people", "Vault is for one person at the moment"],
           ["Export and backup in the app", <>Back up the database. See <A key="b" href="/docs/maintain">Updates and backups</A>.</>],
@@ -333,9 +349,9 @@ export const ARTICLES: Article[] = [
     title: "Working with secrets",
     group: "Using Vault",
     Body: Secrets,
-    summary: "Types, copying, revealing, generating and replacing.",
-    words: "password token api key env database cloud document file generator clipboard reveal edit delete totp size limit",
-    sections: [section("types", "Types of secret"), section("generate", "Generate a password"), section("copy", "Copy or reveal"), section("env", "Environment variables"), section("change", "Change or delete"), section("stale", "Find old credentials"), section("size", "Size limits")],
+    summary: "Types, copying, editing, older versions and rotation.",
+    words: "password token api key env database cloud document file generator clipboard reveal edit change delete history version restore undo rotate rotation renew totp size limit",
+    sections: [section("types", "Types of secret"), section("generate", "Generate a password"), section("copy", "Copy or reveal"), section("env", "Environment variables"), section("change", "Edit or delete"), section("history", "Go back to an older version"), section("rotate", "Rotate a password, key or token"), section("stale", "Find old credentials"), section("size", "Size limits")],
   },
   {
     slug: "organise",
@@ -370,7 +386,7 @@ export const ARTICLES: Article[] = [
     group: "Using Vault",
     Body: Limits,
     summary: "Missing features, and what to do meanwhile.",
-    words: "missing features roadmap two factor 2fa mfa share team export import edit change password mobile extension cli recovery",
+    words: "missing features roadmap two factor 2fa mfa share team export import change password mobile extension cli recovery",
     sections: [section("missing", "Not available yet"), section("never", "Not possible by design")],
   },
   {

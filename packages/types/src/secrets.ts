@@ -92,9 +92,51 @@ export interface SecretSummary {
   tags: string[];
   createdAt: string;
   updatedAt: string;
+  /** When the password, key or token itself last changed. Editing a note leaves it alone. */
+  rotatedAt: string;
+  /** True while a new value is saved but not in use yet. */
+  rotating: boolean;
 }
 
 export interface SecretDetail extends SecretSummary {
+  encryptedPayload: EncryptedPayload;
+  /** Goes up with every change. Sent back when saving, so two devices can't overwrite each other. */
+  revision: number;
+  /** The new values of an unfinished rotation. */
+  pending: EncryptedPayload | null;
+}
+
+/** Older contents kept for each secret. Saving another removes the oldest. */
+export const KEPT_VERSIONS = 25;
+
+export interface UpdateSecretRequest {
+  revision: number;
+  title: string;
+  tags: string[];
+  collectionId: string | null;
+  /** Left out when the contents didn't change, so no version is kept. */
+  encryptedPayload?: EncryptedPayload;
+  /** The password, key or token itself changed. Only the browser can tell. */
+  rotated?: boolean;
+  /** Also drops the pending values, because they are now the current ones. */
+  finishRotation?: boolean;
+}
+
+export interface StartRotationRequest {
+  revision: number;
+  encryptedPayload: EncryptedPayload;
+}
+
+export interface SecretVersion {
+  id: EntityId;
+  replacedAt: string;
+}
+
+export interface SecretVersionsResponse {
+  versions: SecretVersion[];
+}
+
+export interface SecretVersionDetail extends SecretVersion {
   encryptedPayload: EncryptedPayload;
 }
 

@@ -21,6 +21,9 @@ export const API_PATHS = {
   workspaceSecretSearch: (workspaceId: string) =>
     `/api/${API_VERSION}/workspaces/${workspaceId}/secrets/search`,
   secret: (secretId: string) => `/api/${API_VERSION}/secrets/${secretId}`,
+  secretRotation: (secretId: string) => `/api/${API_VERSION}/secrets/${secretId}/rotation`,
+  secretVersions: (secretId: string) => `/api/${API_VERSION}/secrets/${secretId}/versions`,
+  secretVersion: (secretId: string, versionId: string) => `/api/${API_VERSION}/secrets/${secretId}/versions/${versionId}`,
 } as const;
 
 export interface HealthResponse {

@@ -6,7 +6,7 @@ import { fetchReady } from "../../lib/api";
 import { plural } from "../../lib/format";
 import { CLIPBOARD_CLEAR_MS, IDLE_LOCK_MINUTES } from "../../lib/securityConfig";
 import { SUPPORT_EMAIL, SUPPORT_URL } from "../../lib/supportContact";
-import { A, Mono, PublicTitle } from "./prose";
+import { A, B, Mono, PublicTitle } from "./prose";
 
 const PROBLEMS: Array<{ group: string; items: Array<{ q: string; a: ReactNode }> }> = [
   {
@@ -24,7 +24,8 @@ const PROBLEMS: Array<{ group: string; items: Array<{ q: string; a: ReactNode }>
     items: [
       { q: "It keeps locking", a: <>Vault locks after {plural(IDLE_LOCK_MINUTES, "idle minute")} and every time the page reloads, because the keys are only held in memory. It also asks for the master password again after 12 hours. The person who runs the server can <A href="/docs/configuration">change the idle time</A>.</> },
       { q: "What I copied won’t paste", a: <>The clipboard is cleared after {plural(Math.round(CLIPBOARD_CLEAR_MS / 1000), "second")}. Copy again and paste sooner. If copying fails straight away, allow clipboard access for this site in your browser.</> },
-      { q: "I can’t find the edit button", a: <>Saved secrets can’t be edited yet. Add a new one with the right details, then delete the old one.</> },
+      { q: "I changed a secret and want the old value back", a: <>Open the secret, then <B>History</B> at the bottom. Open a version and select <B>Restore</B>. See <A href="/docs/secrets#history">older versions</A>.</> },
+      { q: "“This secret was changed somewhere else”", a: <>It was saved on another device or tab after you opened it. Nothing was overwritten. Copy what you typed if you need it, close the form, then edit the latest version.</> },
       { q: "I deleted something by mistake", a: <>Deleted secrets can’t be restored in the app. If the server has an earlier database backup, the person who runs it may be able to restore that.</> },
       { q: "My file or key is refused", a: <>Files can be up to 32 KB. SSH keys must be text files, such as OpenSSH or PEM.</> },
     ],

@@ -1,38 +1,67 @@
-import { SECRET_TYPES, SECRET_TYPE_LABELS, type SecretType } from "@vault/types";
-import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { SECRET_TYPES, SECRET_TYPE_LABELS, type SecretPayload, type SecretType } from "@vault/types";
+import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { ApiError } from "../lib/api";
 import type { SshKeyKind } from "../lib/sshKeyMaterial";
 import { useLibrary } from "../lib/libraryContext";
+import { useOpenSecret, type OpenedSecret } from "../lib/useOpenSecret";
 import { mergeTags } from "../lib/tags";
 import { useApp } from "../navigation/appContext";
-import { discardDraftConfirm } from "../navigation/sensitiveActions";
+import { discardChangesConfirm, discardDraftConfirm } from "../navigation/sensitiveActions";
 import { FileField } from "./FileField";
 import { KeyMaterialField } from "./KeyMaterialField";
 import { PasswordField } from "./PasswordField";
 import { PasswordGenerator } from "./PasswordGenerator";
-import { buildPayload, draftValue, FORMS, MAX_SECRET_BYTES, payloadBytes, TYPE_HINTS, type Draft, type FormField } from "./secretForm";
+import { buildPayload, draftFrom, draftValue, FORMS, mainValueChanged, MAX_SECRET_BYTES, payloadBytes, TYPE_HINTS, type Draft, type FormField } from "./secretForm";
 import { TagField } from "./TagField";
 import { ActionButton } from "./ui/ActionButton";
 import { useConfirm } from "./ui/ConfirmDialog";
 import { Dialog } from "./ui/Dialog";
 import { Icon, TypeMark } from "./ui/Icon";
 import { Select } from "./ui/Select";
+import { RowsSkeleton } from "./ui/Skeleton";
 import { ErrorNote } from "./ui/Surface";
 import { TextField } from "./ui/TextField";
 import { useToast } from "./ui/Toast";
 
-export function AddSecretDialog({ initialFolderId, onClose }: { initialFolderId?: string; onClose: () => void }) {
-  const { folders, secrets, workspace, addSecret } = useLibrary();
-  const { navigate } = useApp();
+export function AddSecretDialog(props: { initialFolderId?: string; onClose: () => void }) {
+  return <SecretForm {...props} />;
+}
+
+export function EditSecretDialog({ secretId, onClose }: { secretId: string; onClose: () => void }) {
+  const { opened, error, retry } = useOpenSecret(secretId);
+  if (opened) {
+    return <SecretForm editing={opened} initialFolderId={opened.detail.collectionId ?? undefined} onClose={onClose} />;
+  }
+  return (
+    <Dialog label="Edit secret" onClose={onClose} className="p-6 sm:max-w-xl">
+      {error ? <ErrorNote message={error} onRetry={retry} /> : <RowsSkeleton count={4} />}
+      <button type="button" onClick={onClose} className="btn btn-glass mt-4 self-end">Cancel</button>
+    </Dialog>
+  );
+}
+
+interface SecretFormProps {
+  /** The saved secret to change. Without it, the form adds a new one. */
+  editing?: OpenedSecret;
+  initialFolderId?: string;
+  onClose: () => void;
+}
+
+function SecretForm({ editing, initialFolderId, onClose }: SecretFormProps) {
+  const { folders, secrets, workspace, addSecret, updateSecret } = useLibrary();
+  const { route, navigate } = useApp();
   const { pushToast } = useToast();
   const confirm = useConfirm();
   const formRef = useRef<HTMLFormElement>(null);
-  const [type, setType] = useState<SecretType>("password");
-  const [title, setTitle] = useState("");
-  const [tags, setTags] = useState<string[]>([]);
+  const [type, setType] = useState<SecretType>(editing?.detail.secretType ?? "password");
+  const [title, setTitle] = useState(editing?.detail.title ?? "");
+  const [tags, setTags] = useState<string[]>(editing?.detail.tags ?? []);
   const [tagText, setTagText] = useState("");
-  const [folderId, setFolderId] = useState(folders.some((folder) => folder.id === initialFolderId) ? (initialFolderId ?? "") : "");
-  const [draft, setDraft] = useState<Draft>({});
-  const [showExtra, setShowExtra] = useState(false);
+  const [firstFolderId] = useState(folders.some((folder) => folder.id === initialFolderId) ? (initialFolderId ?? "") : "");
+  const [folderId, setFolderId] = useState(firstFolderId);
+  const firstDraft = useMemo<Draft>(() => (editing ? draftFrom(editing.payload) : {}), [editing]);
+  const [draft, setDraft] = useState<Draft>(firstDraft);
+  const [showExtra, setShowExtra] = useState(FORMS[type].some((field) => field.extra && firstDraft[field.key]));
   const [titleError, setTitleError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [keyNotice, setKeyNotice] = useState<string | null>(null);
@@ -42,12 +71,18 @@ export function AddSecretDialog({ initialFolderId, onClose }: { initialFolderId?
   const extras = fields.filter((field) => field.extra);
   const set = (key: string, value: string) => setDraft((current) => ({ ...current, [key]: value }));
 
+  const contentsChanged = () => JSON.stringify(buildPayload(type, firstDraft)) !== JSON.stringify(buildPayload(type, draft));
+  const labelsChanged = ({ detail }: OpenedSecret) =>
+    title.trim() !== detail.title || folderId !== firstFolderId || mergeTags(tags, tagText).join() !== detail.tags.join();
+
   async function requestClose() {
     if (busy) {
       return;
     }
-    const dirty = title.trim() || tags.length > 0 || tagText.trim() || Object.values(draft).some((value) => value.trim());
-    if (!dirty || (await confirm(discardDraftConfirm))) {
+    const dirty = editing
+      ? contentsChanged() || labelsChanged(editing)
+      : title.trim() || tags.length > 0 || tagText.trim() || Object.values(draft).some((value) => value.trim());
+    if (!dirty || (await confirm(editing ? discardChangesConfirm : discardDraftConfirm))) {
       onClose();
     }
   }
@@ -74,19 +109,40 @@ export function AddSecretDialog({ initialFolderId, onClose }: { initialFolderId?
       document.getElementById("secret-title")?.focus();
       return;
     }
-    const payload = buildPayload(type, draft);
+    // Anything saved by another version of the app that this form doesn't show is kept.
+    const payload = { ...editing?.payload, ...buildPayload(type, draft) } as SecretPayload;
     if (payloadBytes(payload) > MAX_SECRET_BYTES) {
       setError("This is too large to save. Keep the whole secret under about 45 KB.");
       return;
     }
+    if (editing && !contentsChanged() && !labelsChanged(editing)) {
+      onClose();
+      return;
+    }
     setBusy(true);
     try {
+      if (editing) {
+        await updateSecret(editing.detail, {
+          title: title.trim(),
+          tags: mergeTags(tags, tagText),
+          folderId: folderId || null,
+          ...(contentsChanged() ? { payload, rotated: mainValueChanged(buildPayload(type, firstDraft), payload) } : {}),
+        });
+        onClose();
+        if (route.secretId !== editing.detail.id) {
+          navigate({ page: "secrets", secretId: editing.detail.id });
+        }
+        pushToast(`${title.trim()} was updated.`, "success");
+        return;
+      }
       const id = await addSecret({ title: title.trim(), tags: mergeTags(tags, tagText), secretType: type, folderId: folderId || null, payload });
       onClose();
       navigate({ page: "secrets", secretId: id });
       pushToast(`${title.trim()} is sealed in your vault.`, "success");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not save this secret. Try again.");
+      const conflict = editing && cause instanceof ApiError && cause.status === 409;
+      const message = cause instanceof Error ? cause.message : "Could not save this secret. Try again.";
+      setError(conflict ? `${message} Nothing was overwritten. Copy anything you need from here, close this, then edit the latest version.` : message);
       setBusy(false);
     }
   }
@@ -104,7 +160,7 @@ export function AddSecretDialog({ initialFolderId, onClose }: { initialFolderId?
     const onChange = (next: string) => set(field.key, next);
     switch (field.kind) {
       case "select":
-        return <Select label={field.label} value={value} onChange={onChange} options={(field.options ?? []).map((item) => ({ value: item, label: item }))} />;
+        return <Select label={field.label} value={value} onChange={onChange} options={Array.from(new Set([...(field.options ?? []), ...(value ? [value] : [])])).map((item) => ({ value: item, label: item }))} />;
       case "password":
         return (
           <>
@@ -145,12 +201,12 @@ export function AddSecretDialog({ initialFolderId, onClose }: { initialFolderId?
     <Dialog labelledBy="add-secret-title" onClose={() => void requestClose()} className="sm:max-w-xl">
       <form ref={formRef} onSubmit={(event) => void onSubmit(event)} onKeyDown={onKeyDown} onDragOver={(event) => event.preventDefault()} onDrop={(event) => event.preventDefault()} noValidate className="flex min-h-0 flex-col">
         <div className="flex items-center justify-between gap-3 px-6 pb-4 pt-5">
-          <h2 id="add-secret-title" className="text-xl font-semibold tracking-tight">Add a secret</h2>
+          <h2 id="add-secret-title" className="min-w-0 truncate text-xl font-semibold tracking-tight">{editing ? `Edit ${editing.detail.title}` : "Add a secret"}</h2>
           <button type="button" aria-label="Close" onClick={() => void requestClose()} className="icon-btn -mr-2">
             <Icon name="close" />
           </button>
         </div>
-        <div role="group" aria-label="Type of secret" className="no-bar flex shrink-0 gap-1 overflow-x-auto px-5 pb-5 pt-1">
+        {editing ? null : <div role="group" aria-label="Type of secret" className="no-bar flex shrink-0 gap-1 overflow-x-auto px-5 pb-5 pt-1">
           {SECRET_TYPES.map((item) => (
             <button
               key={item}
@@ -167,7 +223,7 @@ export function AddSecretDialog({ initialFolderId, onClose }: { initialFolderId?
               {item === "env" ? ".env" : SECRET_TYPE_LABELS[item]}
             </button>
           ))}
-        </div>
+        </div>}
         <div className="scroll grid flex-1 content-start gap-5 border-t border-white/10 px-6 py-5">
           <TextField
             id="secret-title"
@@ -212,7 +268,7 @@ export function AddSecretDialog({ initialFolderId, onClose }: { initialFolderId?
         </div>
         <div className="flex shrink-0 justify-end gap-2 border-t border-white/10 px-6 py-4">
           <button type="button" onClick={() => void requestClose()} className="btn btn-glass">Cancel</button>
-          <ActionButton type="submit" pending={busy} pendingLabel="Encrypting…" className="btn btn-primary">Save secret</ActionButton>
+          <ActionButton type="submit" pending={busy} pendingLabel="Encrypting…" className="btn btn-primary">{editing ? "Save changes" : "Save secret"}</ActionButton>
         </div>
       </form>
     </Dialog>

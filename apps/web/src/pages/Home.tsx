@@ -20,7 +20,7 @@ export function HomePage({ username }: { username: string }) {
   const { copyPrimary, copyingId } = useSecretCopy();
   const types = SECRET_TYPES.map((type) => ({ type, count: secrets.filter((secret) => secret.secretType === type).length })).filter((item) => item.count > 0);
   const recent = [...secrets].sort((left, right) => right.updatedAt.localeCompare(left.updatedAt)).slice(0, 6);
-  const stale = secrets.filter((secret) => ageInDays(secret.updatedAt) >= STALE_DAYS).length;
+  const stale = secrets.filter((secret) => ageInDays(secret.rotatedAt) >= STALE_DAYS).length;
   const topFolders = folders.filter((folder) => folder.depth === 0).slice(0, 5);
 
   if (!loading && !error && secrets.length === 0) {
@@ -103,7 +103,7 @@ export function HomePage({ username }: { username: string }) {
               <div>
                 <h2 className="font-semibold">{loading ? "Checking dates…" : stale > 0 ? `${plural(stale, "secret")} to refresh` : "Everything is recent"}</h2>
                 <p className="mt-1 text-sm leading-6 text-mute">
-                  {stale > 0 ? `Not changed in ${STALE_DAYS} days or more.` : `Every secret was saved in the last ${STALE_DAYS} days.`}
+                  {stale > 0 ? `Not changed in ${STALE_DAYS} days or more.` : `Every secret was changed in the last ${STALE_DAYS} days.`}
                 </p>
                 {stale > 0 ? (
                   <button type="button" onClick={() => navigate({ page: "security" })} className="btn btn-glass btn-sm mt-3">Review them</button>

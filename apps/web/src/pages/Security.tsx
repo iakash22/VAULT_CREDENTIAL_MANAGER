@@ -1,4 +1,5 @@
 import type { SecretSummary } from "@vault/types";
+import type { ReactNode } from "react";
 import { SecretRow } from "../components/SecretRow";
 import { RowsSkeleton } from "../components/ui/Skeleton";
 import { EmptyState, ErrorNote, PageTitle, Surface } from "../components/ui/Surface";
@@ -6,25 +7,42 @@ import { ageInDays, timeAgo } from "../lib/format";
 import { useLibrary } from "../lib/libraryContext";
 import { STALE_DAYS } from "../lib/securityConfig";
 import { useSecretCopy } from "../lib/useSecretCopy";
+import { canRotate } from "../components/rotation";
 import { useApp } from "../navigation/appContext";
 
 export function SecurityPage() {
   const { secrets, loading, error, reload } = useLibrary();
-  const { navigate } = useApp();
+  const { navigate, openEditSecret, openRotateSecret } = useApp();
   const { copyPrimary, copyingId } = useSecretCopy();
   const newest = [...secrets].sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
-  const stale = newest.filter((secret) => ageInDays(secret.updatedAt) >= STALE_DAYS).reverse();
+  const stale = secrets.filter((secret) => ageInDays(secret.rotatedAt) >= STALE_DAYS);
+  // An unfinished rotation needs attention at any age, so those come first.
+  const due = secrets
+    .filter((secret) => secret.rotating || stale.includes(secret))
+    .sort((left, right) => Number(right.rotating) - Number(left.rotating) || left.rotatedAt.localeCompare(right.rotatedAt));
   const share = secrets.length > 0 ? (secrets.length - stale.length) / secrets.length : 1;
 
-  const rows = (list: SecretSummary[], note: (secret: SecretSummary) => string) => (
+  const open = (secret: SecretSummary) => navigate({ page: "secrets", secretId: secret.id });
+
+  function changeButton(secret: SecretSummary) {
+    const [label, run] = secret.rotating
+      ? (["Continue", () => open(secret)] as const)
+      : canRotate(secret.secretType)
+        ? (["Rotate", () => openRotateSecret(secret.id)] as const)
+        : (["Edit", () => openEditSecret(secret.id)] as const);
+    return <button type="button" aria-label={`${label} ${secret.title}`} onClick={run} className="btn btn-glass btn-sm shrink-0">{label}</button>;
+  }
+
+  const rows = (list: SecretSummary[], note: (secret: SecretSummary) => string, action?: (secret: SecretSummary) => ReactNode) => (
     <ul>
       {list.map((secret) => (
         <SecretRow
           key={secret.id}
           secret={secret}
           note={note(secret)}
+          action={action?.(secret)}
           copying={copyingId === secret.id}
-          onOpen={() => navigate({ page: "secrets", secretId: secret.id })}
+          onOpen={() => open(secret)}
           onCopy={() => void copyPrimary(secret.id)}
         />
       ))}
@@ -40,7 +58,7 @@ export function SecurityPage() {
           <p className="text-xl font-semibold tracking-tight">
             {loading ? "Checking dates…" : `${secrets.length - stale.length} of ${secrets.length} changed in the last ${STALE_DAYS} days`}
           </p>
-          <p className="text-sm text-mute">Based on save dates. Leaked or reused passwords are not checked.</p>
+          <p className="text-sm text-mute">Editing a name, tag or note doesn't count. Leaked or reused passwords are not checked.</p>
         </div>
         <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-white/15" aria-hidden="true">
           <div className="h-full rounded-full bg-gradient-to-r from-accent-500 to-accent-200 transition-[width] duration-700" style={{ width: `${loading ? 0 : share * 100}%` }} />
@@ -51,10 +69,10 @@ export function SecurityPage() {
           <h2 className="px-2.5 pb-1 pt-2 text-lg font-semibold tracking-tight">Due for a change</h2>
           {loading ? (
             <RowsSkeleton count={4} />
-          ) : stale.length > 0 ? (
-            rows(stale, (secret) => `Last changed ${timeAgo(secret.updatedAt)}`)
+          ) : due.length > 0 ? (
+            rows(due, (secret) => (secret.rotating ? "Rotation in progress" : `Last changed ${timeAgo(secret.rotatedAt)}`), changeButton)
           ) : (
-            <EmptyState icon="shield" title="Nothing is overdue">{`Secrets show up here ${STALE_DAYS} days after their last save.`}</EmptyState>
+            <EmptyState icon="shield" title="Nothing is overdue">{`Secrets show up here ${STALE_DAYS} days after their password, key or token last changed.`}</EmptyState>
           )}
         </Surface>
         <Surface label="Recent changes" className="p-3">

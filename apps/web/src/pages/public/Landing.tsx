@@ -64,7 +64,7 @@ export function LandingPage({ unlocked }: { unlocked: boolean }) {
             ["Find", <>Press <Key>Ctrl K</Key> and type part of a name or tag. It searches every workspace.</>],
             ["Copy", <>Copy a value without showing it on screen. Your clipboard is cleared after {plural(Math.round(CLIPBOARD_CLEAR_MS / 1000), "second")}.</>],
             ["Leave", <>The vault locks after {plural(IDLE_LOCK_MINUTES, "idle minute")}, and closing or reloading the tab locks it at once.</>],
-            ["Renew", <>Anything unchanged for {STALE_DAYS} days is listed, oldest first, so you know what to replace next.</>],
+            ["Renew", <>Anything unchanged for {STALE_DAYS} days is listed, oldest first. Rotate it with the old and new values side by side, and go back to an earlier version if you need to.</>],
           ].map(([term, text]) => (
             <div key={String(term)} className="grid gap-1 py-6 md:grid-cols-[14rem_minmax(0,1fr)]">
               <dt className="text-xl font-semibold tracking-[-0.02em]">{term}</dt>
@@ -86,7 +86,7 @@ export function LandingPage({ unlocked }: { unlocked: boolean }) {
           </div>
           <div>
             <h3 className="text-lg font-semibold">What Vault doesn’t do yet</h3>
-            <p className="mt-2 max-w-[48ch] leading-7 text-mute">There is no second factor at sign-in, no sharing, no editing of a saved secret, and no way to change or recover the master password. If you need those today, pick another tool.</p>
+            <p className="mt-2 max-w-[48ch] leading-7 text-mute">There is no second factor at sign-in, no sharing, and no way to change or recover the master password. If you need those today, pick another tool.</p>
             <Link href="/docs/limits" className="mt-4 inline-block font-semibold underline decoration-white/30 underline-offset-4 hover:decoration-accent-300">See every limit</Link>
           </div>
         </Surface>

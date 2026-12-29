@@ -1,10 +1,11 @@
-import type { SecretSummary, WorkspaceSummary } from "@vault/types";
+import type { SecretDetail, SecretSummary, WorkspaceSummary } from "@vault/types";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Session } from "../auth/authContext";
 import { flattenFolders, type FlatFolder } from "./folders";
 import { createCollection, createWorkspace, deleteCollection, fetchWorkspaces, fetchWorkspaceTree } from "./hierarchyApi";
 import { LibraryContext, type Library } from "./libraryContext";
-import { createSecret, deleteSecret, listSecrets } from "./secretsApi";
+import { ApiError } from "./api";
+import { cancelRotation, createSecret, deleteSecret, listSecrets, restoreVersion, startRotation, updateSecret } from "./secretsApi";
 import { encryptSecretPayload } from "./vaultCrypto";
 
 interface LibraryState {
@@ -68,6 +69,19 @@ export function LibraryProvider({ session, children }: { session: Session; child
       }
       return workspaceIdRef.current;
     };
+    const saveChange = async (saving: Promise<SecretDetail>) => {
+      try {
+        const saved = await saving;
+        // Shown at once, so an old value never stays on screen if the reload below fails.
+        setState((current) => ({ ...current, secrets: current.secrets.map((secret) => (secret.id === saved.id ? saved : secret)) }));
+      } catch (cause) {
+        if (cause instanceof ApiError && cause.status === 409) {
+          await reload();
+        }
+        throw cause;
+      }
+      await reload();
+    };
     return {
       workspaces: state.workspaces,
       workspace: state.workspaces.find((item) => item.id === state.workspaceId) ?? null,
@@ -110,6 +124,21 @@ export function LibraryProvider({ session, children }: { session: Session; child
         await reload();
         return secret.id;
       },
+      updateSecret: async (from, { title, tags, folderId, payload, rotated }) => {
+        const encryptedPayload = payload && (await encryptSecretPayload(sessionRef.current.vaultKey, payload));
+        await saveChange(updateSecret(token(), from.id, { revision: from.revision, title, tags, collectionId: folderId, encryptedPayload, rotated }));
+      },
+      startRotation: async (from, pending) => {
+        const encryptedPayload = await encryptSecretPayload(sessionRef.current.vaultKey, pending);
+        await saveChange(startRotation(token(), from.id, { revision: from.revision, encryptedPayload }));
+      },
+      finishRotation: async (from, payload) => {
+        const encryptedPayload = await encryptSecretPayload(sessionRef.current.vaultKey, payload);
+        const { revision, title, tags, collectionId } = from;
+        await saveChange(updateSecret(token(), from.id, { revision, title, tags, collectionId, encryptedPayload, finishRotation: true }));
+      },
+      cancelRotation: (from) => saveChange(cancelRotation(token(), from.id, from.revision)),
+      restoreVersion: (from, versionId) => saveChange(restoreVersion(token(), from.id, versionId, from.revision)),
       removeSecret: async (id) => {
         await deleteSecret(token(), id);
         await reload();

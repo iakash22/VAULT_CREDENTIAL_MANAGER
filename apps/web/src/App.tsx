@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Session } from "./auth/authContext";
 import { useAuth } from "./auth/useAuth";
-import { AddSecretDialog } from "./components/AddSecretDialog";
+import { RotateDialog } from "./components/RotateDialog";
+import { AddSecretDialog, EditSecretDialog } from "./components/SecretDialog";
 import { AppShell } from "./components/AppShell";
 import { CommandPalette } from "./components/CommandPalette";
 import { NameDialog } from "./components/NameDialog";
@@ -65,7 +66,7 @@ export function App() {
   );
 }
 
-type Overlay = { kind: "search" } | { kind: "add"; folderId?: string } | { kind: "workspace" };
+type Overlay = { kind: "search" } | { kind: "add"; folderId?: string } | { kind: "edit" | "rotate"; secretId: string } | { kind: "workspace" };
 
 interface VaultProps {
   session: Session;
@@ -116,6 +117,8 @@ function Vault({ session, lock, trail, onMove }: VaultProps) {
       openSearch: () => setOverlay({ kind: "search" }),
       // A secret needs a workspace to live in, so ask for that first.
       openAddSecret: (folderId) => setOverlay(hasWorkspace ? { kind: "add", folderId } : { kind: "workspace" }),
+      openEditSecret: (secretId) => setOverlay({ kind: "edit", secretId }),
+      openRotateSecret: (secretId) => setOverlay({ kind: "rotate", secretId }),
       openNewWorkspace: () => setOverlay({ kind: "workspace" }),
     }),
     [hasWorkspace, lock, navigate, route],
@@ -141,6 +144,8 @@ function Vault({ session, lock, trail, onMove }: VaultProps) {
       </AppShell>
       {overlay?.kind === "search" ? <CommandPalette onClose={close} /> : null}
       {overlay?.kind === "add" ? <AddSecretDialog initialFolderId={overlay.folderId} onClose={close} /> : null}
+      {overlay?.kind === "edit" ? <EditSecretDialog secretId={overlay.secretId} onClose={close} /> : null}
+      {overlay?.kind === "rotate" ? <RotateDialog secretId={overlay.secretId} onClose={close} /> : null}
       {overlay?.kind === "workspace" ? (
         <NameDialog title="New workspace" label="Workspace name" placeholder="Office" submitLabel="Create workspace" onSubmit={addWorkspace} onClose={close} />
       ) : null}

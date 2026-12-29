@@ -11,7 +11,7 @@ import { plural } from "../lib/format";
 import { CLIPBOARD_CLEAR_MS, IDLE_LOCK_MINUTES } from "../lib/securityConfig";
 import { useApp } from "../navigation/appContext";
 
-const MISSING = ["Second factor at sign-in", "Sharing with other people", "Editing a saved secret", "Changing the master password", "Export and backup from the app", "Command line and integrations"];
+const MISSING = ["Second factor at sign-in", "Sharing with other people", "Changing the master password", "Export and backup from the app", "Command line and integrations"];
 
 interface CheckResult {
   ok: boolean;

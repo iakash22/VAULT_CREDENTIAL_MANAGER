@@ -1,5 +1,5 @@
 import { SECRET_TYPE_LABELS, type SecretSummary } from "@vault/types";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { timeAgo } from "../lib/format";
 import { Spinner } from "./ui/ActionButton";
 import { Icon, TypeMark } from "./ui/Icon";
@@ -9,11 +9,13 @@ interface SecretRowProps {
   active?: boolean;
   copying: boolean;
   note?: string;
+  /** An extra button before the copy button. */
+  action?: ReactNode;
   onOpen: () => void;
   onCopy: () => void;
 }
 
-export function SecretRow({ secret, active = false, copying, note, onOpen, onCopy }: SecretRowProps) {
+export function SecretRow({ secret, active = false, copying, note, action, onOpen, onCopy }: SecretRowProps) {
   const rowRef = useRef<HTMLLIElement>(null);
 
   useEffect(() => {
@@ -31,6 +33,7 @@ export function SecretRow({ secret, active = false, copying, note, onOpen, onCop
           <span className="block truncate text-[13px] text-faint">{note ?? `${SECRET_TYPE_LABELS[secret.secretType]}, ${timeAgo(secret.updatedAt)}`}</span>
         </span>
       </button>
+      {action}
       <button type="button" aria-label={`Copy ${secret.title}`} title="Copy without opening" disabled={copying} onClick={onCopy} className="icon-btn">
         {copying ? <Spinner /> : <Icon name="copy" />}
       </button>

@@ -7,6 +7,8 @@ export interface AppActions {
   navigate: (route: Route, options?: { replace?: boolean }) => void;
   openSearch: () => void;
   openAddSecret: (folderId?: string) => void;
+  openEditSecret: (secretId: string) => void;
+  openRotateSecret: (secretId: string) => void;
   openNewWorkspace: () => void;
   lock: () => void;
 }

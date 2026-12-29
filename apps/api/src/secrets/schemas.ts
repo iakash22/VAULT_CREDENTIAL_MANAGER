@@ -32,8 +32,29 @@ export const createSecretBodySchema = z.object({
   encryptedPayload,
 });
 
+const revision = z.coerce.number().int().positive();
+
+export const updateSecretBodySchema = createSecretBodySchema
+  .omit({ secretType: true })
+  .extend({
+    revision,
+    encryptedPayload: encryptedPayload.optional(),
+    rotated: z.boolean().optional().default(false),
+    finishRotation: z.boolean().optional().default(false),
+  })
+  .refine((body) => body.encryptedPayload || !(body.rotated || body.finishRotation), "A rotation needs the new contents");
+
+export const startRotationBodySchema = z.object({ revision, encryptedPayload });
+
+/** For requests that only name the copy they were based on. */
+export const revisionSchema = z.object({ revision });
+
 export const secretIdParamsSchema = z.object({
   secretId: z.string().uuid("secretId must be a UUID"),
+});
+
+export const versionParamsSchema = secretIdParamsSchema.extend({
+  versionId: z.string().uuid("versionId must be a UUID"),
 });
 
 export const searchSecretsQuerySchema = z.object({

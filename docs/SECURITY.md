@@ -67,6 +67,13 @@ shape only; it cannot unwrap or read the vault key.
 `title`, `tags`, and `secret_type` are stored in plaintext so the server can
 index and search without decryption. This is an intentional trade-off: an attacker
 with the database learns what you named a secret, not the password/token inside it.
+`pending_payload` holds the new value of an unfinished rotation, encrypted the same
+way. `rotated_at` and `revision` are readable: the server can tell when the main
+value changed and how often a secret was saved, because the browser reports it.
+
+**`secret_versions`**: up to 25 older contents per secret, each an `EncryptedPayload`
+under the same vault key, with the dates it was set and replaced. A replaced password
+stays here until its version is deleted, the limit removes it, or the secret is deleted.
 
 ## Known JavaScript limitation
 

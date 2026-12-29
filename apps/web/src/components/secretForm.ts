@@ -72,6 +72,31 @@ export const FORMS: Record<SecretType, FormField[]> = {
   ],
 };
 
+/** Fills the form from a saved secret. The reverse of buildPayload. */
+export function draftFrom(payload: SecretPayload): Draft {
+  if (payload.type === "env") {
+    return { entries: (payload.entries ?? []).map(({ key, value }) => `${key}=${value}`).join("\n"), notes: payload.notes ?? "" };
+  }
+  const { type: _type, ...values } = payload;
+  return Object.fromEntries(Object.entries(values).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
+}
+
+/** The value each type exists to protect. Changing one of these counts as a new password, key or token. */
+const MAIN_VALUES: Record<SecretType, string[]> = {
+  password: ["password"],
+  ssh: ["privateKey"],
+  database: ["password", "connectionString"],
+  token: ["token"],
+  env: ["entries"],
+  cloud: ["secret"],
+  document: ["body"],
+};
+
+export function mainValueChanged(before: SecretPayload, after: SecretPayload): boolean {
+  const read = (payload: SecretPayload, key: string) => JSON.stringify((payload as unknown as Record<string, unknown>)[key] ?? "");
+  return MAIN_VALUES[after.type].some((key) => read(before, key) !== read(after, key));
+}
+
 /** Selects start on their first option, everything else starts empty. */
 export function draftValue(field: FormField, draft: Draft): string {
   return draft[field.key] ?? (field.kind === "select" ? (field.options?.[0] ?? "") : "");

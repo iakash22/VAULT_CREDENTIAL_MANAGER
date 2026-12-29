@@ -1,4 +1,4 @@
-import type { SecretPayload, SecretSummary, SecretType, WorkspaceSummary } from "@vault/types";
+import type { SecretDetail, SecretPayload, SecretSummary, SecretType, WorkspaceSummary } from "@vault/types";
 import { createContext, useContext } from "react";
 import type { FlatFolder } from "./folders";
 
@@ -8,6 +8,16 @@ export interface NewSecret {
   secretType: SecretType;
   folderId: string | null;
   payload: SecretPayload;
+}
+
+export interface SecretChange {
+  title: string;
+  tags: string[];
+  folderId: string | null;
+  /** Leave out if the contents are the same, so no version is kept. */
+  payload?: SecretPayload;
+  /** The password, key or token itself is new. */
+  rotated?: boolean;
 }
 
 export interface Library {
@@ -25,6 +35,12 @@ export interface Library {
   addFolder: (name: string, parentId: string | null) => Promise<string>;
   removeFolder: (id: string) => Promise<void>;
   addSecret: (secret: NewSecret) => Promise<string>;
+  /** These take the copy being changed, and fail if the server has a newer one. */
+  updateSecret: (from: SecretDetail, change: SecretChange) => Promise<void>;
+  startRotation: (from: SecretDetail, pending: SecretPayload) => Promise<void>;
+  finishRotation: (from: SecretDetail, payload: SecretPayload) => Promise<void>;
+  cancelRotation: (from: SecretDetail) => Promise<void>;
+  restoreVersion: (from: SecretDetail, versionId: string) => Promise<void>;
   removeSecret: (id: string) => Promise<void>;
   /** Secrets from every workspace, for global search. */
   listEverywhere: () => Promise<SecretSummary[]>;

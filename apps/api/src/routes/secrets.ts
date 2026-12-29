@@ -5,17 +5,28 @@ import { parseWorkspaceParams } from "../hierarchy/schemas.js";
 import { findWorkspaceForUser } from "../hierarchy/workspaces.js";
 import { HttpError, requireDb } from "../httpError.js";
 import {
+  cancelRotation,
   createSecret,
   deleteSecretForUser,
+  deleteVersion,
   findSecretForUser,
+  findVersion,
   listSecretsInWorkspace,
+  listVersions,
+  restoreVersion,
   searchSecretsInWorkspace,
+  startRotation,
   toSummary,
+  updateSecret,
 } from "../secrets/secrets.js";
 import {
   createSecretBodySchema,
   parseSearchQuery,
   parseSecretParams,
+  revisionSchema,
+  startRotationBodySchema,
+  updateSecretBodySchema,
+  versionParamsSchema,
 } from "../secrets/schemas.js";
 
 export async function secretsRoutes(app: FastifyInstance): Promise<void> {
@@ -107,6 +118,84 @@ export async function secretsRoutes(app: FastifyInstance): Promise<void> {
       throw new HttpError(404, "Secret not found");
     }
     return secret;
+  });
+
+  app.put("/secrets/:secretId", async (request) => {
+    if (!request.user) {
+      throw new HttpError(401, "Unauthorized");
+    }
+    const db = requireDb(app.db);
+    const userId = request.user.id;
+    const { secretId } = parseSecretParams(request.params);
+    const { revision, ...change } = parseOrThrow(updateSecretBodySchema, request.body);
+    const current = await findSecretForUser(db, secretId, userId);
+    if (!current) {
+      throw new HttpError(404, "Secret not found");
+    }
+    const collectionId = change.collectionId ?? null;
+    if (collectionId && !(await findCollectionForUser(db, collectionId, userId, current.workspaceId))) {
+      throw new HttpError(404, "Collection not found in this workspace");
+    }
+    return updateSecret(db, { secretId, userId, revision }, { ...change, collectionId });
+  });
+
+  app.put("/secrets/:secretId/rotation", async (request) => {
+    if (!request.user) {
+      throw new HttpError(401, "Unauthorized");
+    }
+    const { secretId } = parseSecretParams(request.params);
+    const { revision, encryptedPayload } = parseOrThrow(startRotationBodySchema, request.body);
+    return startRotation(requireDb(app.db), { secretId, userId: request.user.id, revision }, encryptedPayload);
+  });
+
+  app.delete("/secrets/:secretId/rotation", async (request) => {
+    if (!request.user) {
+      throw new HttpError(401, "Unauthorized");
+    }
+    const { secretId } = parseSecretParams(request.params);
+    const { revision } = parseOrThrow(revisionSchema, request.query);
+    return cancelRotation(requireDb(app.db), { secretId, userId: request.user.id, revision });
+  });
+
+  app.get("/secrets/:secretId/versions", async (request) => {
+    if (!request.user) {
+      throw new HttpError(401, "Unauthorized");
+    }
+    const { secretId } = parseSecretParams(request.params);
+    return { versions: await listVersions(requireDb(app.db), secretId, request.user.id) };
+  });
+
+  app.get("/secrets/:secretId/versions/:versionId", async (request) => {
+    if (!request.user) {
+      throw new HttpError(401, "Unauthorized");
+    }
+    const { secretId, versionId } = parseOrThrow(versionParamsSchema, request.params);
+    const version = await findVersion(requireDb(app.db), secretId, versionId, request.user.id);
+    if (!version) {
+      throw new HttpError(404, "Version not found");
+    }
+    return version;
+  });
+
+  app.post("/secrets/:secretId/versions/:versionId", async (request) => {
+    if (!request.user) {
+      throw new HttpError(401, "Unauthorized");
+    }
+    const { secretId, versionId } = parseOrThrow(versionParamsSchema, request.params);
+    const { revision } = parseOrThrow(revisionSchema, request.body);
+    return restoreVersion(requireDb(app.db), { secretId, userId: request.user.id, revision }, versionId);
+  });
+
+  app.delete("/secrets/:secretId/versions/:versionId", async (request, reply) => {
+    if (!request.user) {
+      throw new HttpError(401, "Unauthorized");
+    }
+    const { secretId, versionId } = parseOrThrow(versionParamsSchema, request.params);
+    if (!(await deleteVersion(requireDb(app.db), secretId, versionId, request.user.id))) {
+      throw new HttpError(404, "Version not found");
+    }
+    reply.status(204);
+    return null;
   });
 
   app.delete("/secrets/:secretId", async (request, reply) => {

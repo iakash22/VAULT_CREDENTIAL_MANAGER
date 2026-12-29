@@ -8,6 +8,8 @@ export default defineConfig({
   test: {
     environment: "node",
     hookTimeout: 30_000,
+    // Some tests start a second API against a slow local database.
+    testTimeout: 30_000,
     // Test files share one database, and each creates the tables when it starts.
     fileParallelism: false,
     include: ["src/**/*.test.ts"],

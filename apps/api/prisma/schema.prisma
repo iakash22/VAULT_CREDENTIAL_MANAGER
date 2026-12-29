@@ -110,12 +110,18 @@ model Secret {
   title            String
   tags             String[]   @default([])
   encryptedPayload Json       @map("encrypted_payload")
+  /// New values of an unfinished rotation, encrypted like the rest.
+  pendingPayload   Json?      @map("pending_payload")
+  /// Goes up with every change, so a save based on an older copy is refused.
+  revision         Int        @default(1)
+  rotatedAt        DateTime   @default(now()) @map("rotated_at") @db.Timestamptz(6)
   createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   workspace  Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   collection Collection? @relation(fields: [collectionId], references: [id], onDelete: SetNull)
   user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  versions   SecretVersion[]
 
   @@index([workspaceId])
   @@index([collectionId])
@@ -123,4 +129,19 @@ model Secret {
   @@index([userId, secretType])
   @@index([title])
   @@map("secrets")
+}
+
+/// Contents a secret had before a change. Encrypted with the same vault key.
+model SecretVersion {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  secretId         String   @map("secret_id") @db.Uuid
+  revision         Int
+  encryptedPayload Json     @map("encrypted_payload")
+  rotatedAt        DateTime @map("rotated_at") @db.Timestamptz(6)
+  replacedAt       DateTime @default(now()) @map("replaced_at") @db.Timestamptz(6)
+
+  secret Secret @relation(fields: [secretId], references: [id], onDelete: Cascade)
+
+  @@unique([secretId, revision])
+  @@map("secret_versions")
 }

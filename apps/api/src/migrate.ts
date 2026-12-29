@@ -107,6 +107,29 @@ export async function migrate(db: PrismaClient): Promise<void> {
     ALTER TABLE secrets ADD COLUMN IF NOT EXISTS tags TEXT[] NOT NULL DEFAULT '{}';
   `);
 
+  await db.$executeRawUnsafe(`ALTER TABLE secrets ADD COLUMN IF NOT EXISTS pending_payload JSONB;`);
+  await db.$executeRawUnsafe(`ALTER TABLE secrets ADD COLUMN IF NOT EXISTS revision INTEGER NOT NULL DEFAULT 1;`);
+  // Secrets saved before this column existed keep the date they were saved.
+  await db.$executeRawUnsafe(`ALTER TABLE secrets ADD COLUMN IF NOT EXISTS rotated_at TIMESTAMPTZ;`);
+  await db.$executeRawUnsafe(`UPDATE secrets SET rotated_at = updated_at WHERE rotated_at IS NULL;`);
+  await db.$executeRawUnsafe(
+    `ALTER TABLE secrets ALTER COLUMN rotated_at SET DEFAULT now(), ALTER COLUMN rotated_at SET NOT NULL;`,
+  );
+
+  await db.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS secret_versions (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      secret_id UUID NOT NULL REFERENCES secrets(id) ON DELETE CASCADE,
+      revision INTEGER NOT NULL,
+      encrypted_payload JSONB NOT NULL,
+      rotated_at TIMESTAMPTZ NOT NULL,
+      replaced_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+  `);
+  await db.$executeRawUnsafe(
+    `CREATE UNIQUE INDEX IF NOT EXISTS secret_versions_secret_id_revision_key ON secret_versions(secret_id, revision);`,
+  );
+
   await db.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS workspaces_user_id_idx ON workspaces(user_id);`);
   await db.$executeRawUnsafe(
     `CREATE INDEX IF NOT EXISTS collections_workspace_id_idx ON collections(workspace_id);`,
