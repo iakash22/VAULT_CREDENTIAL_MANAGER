@@ -1,85 +1,131 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { Session } from "./auth/authContext";
 import { useAuth } from "./auth/useAuth";
+import { AddSecretDialog } from "./components/AddSecretDialog";
 import { AppShell } from "./components/AppShell";
+import { CommandPalette } from "./components/CommandPalette";
+import { NameDialog } from "./components/NameDialog";
+import { ConfirmProvider } from "./components/ui/ConfirmDialog";
+import { LiquidBackdrop } from "./components/ui/LiquidBackdrop";
+import { LibraryProvider } from "./lib/LibraryProvider";
+import { useLibrary } from "./lib/libraryContext";
+import { AppContext, type AppActions } from "./navigation/appContext";
+import { useAppearance } from "./theme/appearanceContext";
+import { CREATE, goTo, UNLOCK, usePath } from "./navigation/path";
+import { useRoute } from "./navigation/useRoute";
 import { AuthPage } from "./pages/Auth";
-import { CollectionDetailPage } from "./pages/CollectionDetail";
-import { CollectionsPage } from "./pages/Collections";
+import { FoldersPage } from "./pages/Folders";
 import { HomePage } from "./pages/Home";
-import { SearchPage } from "./pages/Search";
-import { SecretDetailPage } from "./pages/SecretDetail";
+import { PublicSite } from "./pages/public/PublicSite";
+import { SecretsPage } from "./pages/Secrets";
+import { SecurityPage } from "./pages/Security";
 import { SettingsPage } from "./pages/Settings";
-import { VaultPage } from "./pages/Vault";
-import { DEFAULT_ROUTE, type AppRoute, type Tab } from "./navigation/types";
+import { SshKeysPage } from "./pages/SshKeys";
+import { Welcome } from "./pages/Welcome";
 
 export function App() {
+  const path = usePath();
   const { session, lock } = useAuth();
-  const [route, setRoute] = useState<AppRoute>(DEFAULT_ROUTE);
-  const [history, setHistory] = useState<AppRoute[]>([]);
+  const { liquid } = useAppearance();
+  const [pulse, setPulse] = useState("start");
 
-  const navigate = useCallback((next: AppRoute) => {
-    setHistory((stack) => [...stack, route]);
-    setRoute(next);
-  }, [route]);
+  const inVault = path === UNLOCK || path === CREATE;
 
-  const goBack = useCallback(() => {
-    setHistory((stack) => {
-      const previous = stack[stack.length - 1] ?? DEFAULT_ROUTE;
-      setRoute(previous);
-      return stack.slice(0, -1);
-    });
-  }, []);
-
-  const setTab = useCallback((tab: Tab) => {
-    setHistory([]);
-    setRoute({ screen: "tab", tab });
-  }, []);
-
-  if (!session) {
-    return <AuthPage />;
-  }
-
-  const activeTab: Tab = route.screen === "tab" ? route.tab : inferTab(route);
+  useEffect(() => {
+    if (session && path === CREATE) {
+      goTo(UNLOCK, { replace: true });
+    }
+  }, [path, session]);
 
   return (
-    <AppShell active={activeTab} onChange={setTab} username={session.user.username} onLock={lock}>
-      {route.screen === "tab" && route.tab === "home" ? <HomePage onNavigate={navigate} /> : null}
-      {route.screen === "tab" && route.tab === "vault" ? (
-        <VaultPage onOpenSecret={(secretId, title) => navigate({ screen: "secret", secretId, title })} />
-      ) : null}
-      {route.screen === "tab" && route.tab === "collections" ? (
-        <CollectionsPage
-          onOpenCollection={(workspaceId, collectionId, collectionName) =>
-            navigate({ screen: "collection", workspaceId, collectionId, collectionName })
-          }
-          onOpenSecret={(secretId, title) => navigate({ screen: "secret", secretId, title })}
-        />
-      ) : null}
-      {route.screen === "tab" && route.tab === "settings" ? <SettingsPage /> : null}
-      {route.screen === "search" ? <SearchPage onBack={goBack} onOpenSecret={(id, title) => navigate({ screen: "secret", secretId: id, title })} /> : null}
-      {route.screen === "collection" ? (
-        <CollectionDetailPage
-          workspaceId={route.workspaceId}
-          collectionId={route.collectionId}
-          collectionName={route.collectionName}
-          onNavigate={navigate}
-          onBack={goBack}
-        />
-      ) : null}
-      {route.screen === "secret" ? (
-        <SecretDetailPage
-          secretId={route.secretId}
-          fallbackTitle={route.title}
-          onBack={goBack}
-          onDeleted={() => undefined}
-        />
-      ) : null}
-    </AppShell>
+    <>
+      <LiquidBackdrop vivid={path === "/" || (inVault && !session)} pulse={inVault ? pulse : path} colors={liquid} />
+      {!inVault ? (
+        <PublicSite path={path} />
+      ) : session ? (
+        // Inside the unlocked vault, so locking also removes any open confirmation.
+        <ConfirmProvider>
+          <LibraryProvider session={session}>
+            <Vault session={session} lock={lock} onMove={setPulse} />
+          </LibraryProvider>
+        </ConfirmProvider>
+      ) : (
+        <AuthPage mode={path === CREATE ? "register" : "login"} />
+      )}
+    </>
   );
 }
 
-function inferTab(route: AppRoute): Tab {
-  if (route.screen === "secret" || route.screen === "collection") {
-    return "vault";
-  }
-  return "home";
+type Overlay = { kind: "search" } | { kind: "add"; folderId?: string } | { kind: "workspace" };
+
+function Vault({ session, lock, onMove }: { session: Session; lock: () => void; onMove: (page: string) => void }) {
+  const { route, navigate } = useRoute();
+  const { workspaces, loading, error, addWorkspace } = useLibrary();
+  const [overlay, setOverlay] = useState<Overlay | null>(null);
+  const close = useCallback(() => setOverlay(null), []);
+  const hasWorkspace = workspaces.length > 0;
+
+  useEffect(() => onMove(route.page), [onMove, route.page]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() === "k" && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        setOverlay((current) => (current?.kind === "search" ? null : (current ?? { kind: "search" })));
+        return;
+      }
+      const typing = event.target instanceof HTMLElement && event.target.closest("input, textarea, [role=dialog], [role=alertdialog]");
+      if (typing || event.ctrlKey || event.metaKey || event.altKey) {
+        return;
+      }
+      if (event.key === "/") {
+        event.preventDefault();
+        setOverlay({ kind: "search" });
+      } else if (event.key.toLowerCase() === "n" && hasWorkspace) {
+        event.preventDefault();
+        setOverlay({ kind: "add" });
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [hasWorkspace]);
+
+  const actions = useMemo<AppActions>(
+    () => ({
+      route,
+      navigate,
+      lock,
+      openSearch: () => setOverlay({ kind: "search" }),
+      // A secret needs a workspace to live in, so ask for that first.
+      openAddSecret: (folderId) => setOverlay(hasWorkspace ? { kind: "add", folderId } : { kind: "workspace" }),
+      openNewWorkspace: () => setOverlay({ kind: "workspace" }),
+    }),
+    [hasWorkspace, lock, navigate, route],
+  );
+
+  const needsWorkspace = !loading && !error && !hasWorkspace && route.page !== "settings";
+
+  return (
+    <AppContext.Provider value={actions}>
+      <AppShell username={session.user.username}>
+        {needsWorkspace ? (
+          <Welcome username={session.user.username} />
+        ) : (
+          <>
+            {route.page === "home" ? <HomePage username={session.user.username} /> : null}
+            {route.page === "secrets" ? <SecretsPage /> : null}
+            {route.page === "folders" ? <FoldersPage /> : null}
+            {route.page === "ssh" ? <SshKeysPage /> : null}
+            {route.page === "security" ? <SecurityPage /> : null}
+            {route.page === "settings" ? <SettingsPage session={session} /> : null}
+          </>
+        )}
+      </AppShell>
+      {overlay?.kind === "search" ? <CommandPalette onClose={close} /> : null}
+      {overlay?.kind === "add" ? <AddSecretDialog initialFolderId={overlay.folderId} onClose={close} /> : null}
+      {overlay?.kind === "workspace" ? (
+        <NameDialog title="New workspace" label="Workspace name" placeholder="Office" submitLabel="Create workspace" onSubmit={addWorkspace} onClose={close} />
+      ) : null}
+    </AppContext.Provider>
+  );
 }

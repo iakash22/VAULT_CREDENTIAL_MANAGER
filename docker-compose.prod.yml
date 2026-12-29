@@ -5,16 +5,19 @@
 
 services:
   postgres:
-    ports: []
+    # A plain [] is merged with the base file and keeps the port open. Needs Compose 2.24.4+.
+    ports: !reset []
 
   api:
     environment:
       NODE_ENV: production
-      CORS_ORIGIN: https://${VAULT_DOMAIN}
+      CORS_ORIGIN: https://${VAULT_DOMAIN:?Set VAULT_DOMAIN in .env}
 
   nginx:
     environment:
       VAULT_DOMAIN: ${VAULT_DOMAIN}
+    # Reload twice a day so renewed certificates are picked up.
+    command: ["/bin/sh", "-c", "while :; do sleep 12h; nginx -s reload; done & exec nginx -g 'daemon off;'"]
     volumes:
       - ./infra/nginx/nginx.active.conf:/etc/nginx/nginx.conf:ro
       - certbot_conf:/etc/letsencrypt:ro

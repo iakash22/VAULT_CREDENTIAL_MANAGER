@@ -10,6 +10,8 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+!.env.production.example
+password.txt
 
 infra/nginx/certs/*.key
 infra/nginx/certs/*.crt

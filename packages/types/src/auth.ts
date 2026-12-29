@@ -1,3 +1,5 @@
+import type { EncryptedPayload } from "./crypto";
+
 export const MASTER_PASSWORD_MIN = 12;
 export const MASTER_PASSWORD_MAX = 128;
 export const USERNAME_MIN = 3;
@@ -32,6 +34,7 @@ export interface RegisterRequest {
   username: string;
   authVerifier: string;
   kdf: PublicKdfParams;
+  wrappedKey: EncryptedPayload;
 }
 
 export interface LoginRequest {

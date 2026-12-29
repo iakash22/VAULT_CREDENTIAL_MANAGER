@@ -11,6 +11,7 @@ This document maps **attack vectors** to the **controls** implemented in Vault.
 **Protections:**
 - **Argon2id** on the client makes each guess expensive.
 - **Per-route rate limit** on auth endpoints: 10 requests / 15 minutes (`AUTH_RATE_LIMIT` in `routes/auth.ts`).
+- **Real client address:** nginx overwrites `X-Forwarded-For`, and the API trusts only `TRUST_PROXY_HOPS` proxies (0 by default, 1 in Docker), so a faked header can't dodge the limits.
 - **Global rate limit** on all API routes (`RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW` in config).
 - **Account lockout** after `AUTH_LOCKOUT_THRESHOLD` failed attempts for `AUTH_LOCKOUT_MINUTES` (`recordFailedLogin` in `auth/users.ts`).
 - **Anti-enumeration:** unknown usernames receive dummy KDF params (`dummyKdf.ts`).
@@ -21,7 +22,9 @@ This document maps **attack vectors** to the **controls** implemented in Vault.
 
 **Protections:**
 - **Short JWT lifetime** (default 15 min, `JWT_EXPIRES_SEC`).
-- **Silent refresh** (`POST /auth/refresh`) rotates the token before expiry without re-entering the master password.
+- **Silent refresh** (`POST /auth/refresh`) issues a new token before expiry without re-entering the master password.
+- **Cancellable sessions:** every token names a row in `sessions`, checked on each request (`auth/sessions.ts`). Locking calls `POST /auth/logout`; "Lock every device" in Settings calls `POST /auth/logout-all`.
+- **Time limit:** refreshing never extends a session past `SESSION_MAX_HOURS`.
 - **Auto-lock** clears JWT + vault keys from RAM when idle or when JWT expires (`AuthProvider.tsx`).
 - JWT proves **identity only** — it cannot decrypt secrets.
 
@@ -77,6 +80,8 @@ This document maps **attack vectors** to the **controls** implemented in Vault.
 | `RATE_LIMIT_MAX` | 100 | Global API requests per window |
 | `RATE_LIMIT_WINDOW` | 1 minute | Global window |
 | `JWT_EXPIRES_SEC` | 900 | Access token TTL |
+| `SESSION_MAX_HOURS` | 12 | Hours until the master password is needed again |
+| `TRUST_PROXY_HOPS` | 0 (1 in Docker) | Reverse proxies in front of the API |
 | `AUTH_LOCKOUT_THRESHOLD` | 8 | Failed logins before lock |
 | `AUTH_LOCKOUT_MINUTES` | 15 | Lock duration |
 | `VITE_IDLE_LOCK_MINUTES` | 15 | Frontend idle lock |
@@ -87,7 +92,7 @@ This document maps **attack vectors** to the **controls** implemented in Vault.
 
 1. User logs in → receives JWT (15 min) + holds encryption/vault keys in RAM.
 2. Frontend checks every 30s; when `< 2 min` remains, calls `POST /auth/refresh` with current token.
-3. Server validates token, issues **new JWT** with fresh expiry.
+3. Server validates the token and its session, issues **new JWT** with fresh expiry.
 4. Encryption keys stay in memory — user is not prompted again.
 5. If refresh fails (revoked/expired), session **locks** immediately.
 

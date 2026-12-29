@@ -23,6 +23,9 @@ const envSchema = z.object({
   RATE_LIMIT_WINDOW: z.string().min(1).default("1 minute"),
   JWT_SECRET: z.string().min(32, "JWT_SECRET must be at least 32 characters"),
   JWT_EXPIRES_SEC: z.coerce.number().int().min(60).max(3600).default(900),
+  SESSION_MAX_HOURS: z.coerce.number().min(1).max(720).default(12),
+  // Reverse proxies in front of the API. 0 ignores X-Forwarded-For, which any caller can fake.
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
   AUTH_LOCKOUT_THRESHOLD: z.coerce.number().int().min(3).max(20).default(8),
   AUTH_LOCKOUT_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
   SINGLE_USER_MODE: booleanFlag,
@@ -46,7 +49,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   ) {
     throw new Error("Production CORS_ORIGIN must be an explicit non-localhost origin");
   }
-  if (config.NODE_ENV === "production" && /replace-with-a-long-random/i.test(config.JWT_SECRET)) {
+  if (config.NODE_ENV === "production" && /^replace-with/i.test(config.JWT_SECRET)) {
     throw new Error("JWT_SECRET must be replaced with a random value in production");
   }
 

@@ -8,11 +8,15 @@ export const API_PATHS = {
   authKdfParams: `/api/${API_VERSION}/auth/kdf-params`,
   authMe: `/api/${API_VERSION}/auth/me`,
   authRefresh: `/api/${API_VERSION}/auth/refresh`,
+  authLogout: `/api/${API_VERSION}/auth/logout`,
+  authLogoutAll: `/api/${API_VERSION}/auth/logout-all`,
   vaultKey: `/api/${API_VERSION}/vault/key`,
   workspaces: `/api/${API_VERSION}/workspaces`,
   workspaceTree: (workspaceId: string) => `/api/${API_VERSION}/workspaces/${workspaceId}/tree`,
   workspaceCollections: (workspaceId: string) =>
     `/api/${API_VERSION}/workspaces/${workspaceId}/collections`,
+  workspaceCollection: (workspaceId: string, collectionId: string) =>
+    `/api/${API_VERSION}/workspaces/${workspaceId}/collections/${collectionId}`,
   workspaceSecrets: (workspaceId: string) => `/api/${API_VERSION}/workspaces/${workspaceId}/secrets`,
   workspaceSecretSearch: (workspaceId: string) =>
     `/api/${API_VERSION}/workspaces/${workspaceId}/secrets/search`,

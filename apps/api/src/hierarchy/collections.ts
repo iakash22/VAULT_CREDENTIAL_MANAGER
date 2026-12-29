@@ -74,6 +74,50 @@ export async function createCollection(
   return mapCollection(row);
 }
 
+export async function deleteCollectionForUser(
+  db: PrismaClient,
+  collectionId: string,
+  userId: string,
+  workspaceId: string,
+): Promise<boolean> {
+  const target = await findCollectionForUser(db, collectionId, userId, workspaceId);
+  if (!target) {
+    return false;
+  }
+  const all = await listCollectionsInWorkspace(db, workspaceId, userId);
+  const ids = descendantIds(all, collectionId);
+  await db.secret.deleteMany({
+    where: { userId, workspaceId, collectionId: { in: ids } },
+  });
+  const removed = await db.collection.deleteMany({
+    where: { id: collectionId, userId, workspaceId },
+  });
+  return removed.count > 0;
+}
+
+function descendantIds(collections: CollectionRecord[], rootId: string): string[] {
+  const children = new Map<string, string[]>();
+  for (const collection of collections) {
+    if (!collection.parentId) {
+      continue;
+    }
+    const list = children.get(collection.parentId) ?? [];
+    list.push(collection.id);
+    children.set(collection.parentId, list);
+  }
+  const ids: string[] = [];
+  const stack = [rootId];
+  while (stack.length > 0) {
+    const id = stack.pop();
+    if (!id) {
+      continue;
+    }
+    ids.push(id);
+    stack.push(...(children.get(id) ?? []));
+  }
+  return ids;
+}
+
 export async function listCollectionsInWorkspace(
   db: PrismaClient,
   workspaceId: string,

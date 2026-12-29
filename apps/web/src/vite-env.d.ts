@@ -5,6 +5,8 @@ interface ImportMetaEnv {
   readonly VITE_IDLE_LOCK_MINUTES?: string;
   readonly VITE_JWT_REFRESH_BEFORE_SEC?: string;
   readonly VITE_CLIPBOARD_CLEAR_MS?: string;
+  readonly VITE_SUPPORT_EMAIL?: string;
+  readonly VITE_SUPPORT_URL?: string;
 }
 
 interface ImportMeta {

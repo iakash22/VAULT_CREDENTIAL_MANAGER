@@ -45,7 +45,8 @@ if [[ "$STAGING" == "1" ]]; then
   STAGING_FLAG="--staging"
 fi
 
-$BASE run --rm certbot certonly --webroot -w /var/www/certbot \
+# The service's own entrypoint is the renew loop, so name the certbot binary here.
+$BASE run --rm --entrypoint certbot certbot certonly --webroot -w /var/www/certbot \
   $STAGING_FLAG \
   --email "$EMAIL" \
   --agree-tos \

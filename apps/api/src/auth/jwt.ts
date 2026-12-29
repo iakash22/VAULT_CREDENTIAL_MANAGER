@@ -4,6 +4,7 @@ import { SignJWT, jwtVerify } from "jose";
 export interface AccessTokenClaims {
   id: string;
   username: string;
+  sessionId: string;
 }
 
 export async function signAccessToken(
@@ -11,7 +12,7 @@ export async function signAccessToken(
   secret: string,
   expiresInSec: number,
 ): Promise<string> {
-  return new SignJWT({ username: user.username, jti: randomUUID() })
+  return new SignJWT({ username: user.username, sid: user.sessionId, jti: randomUUID() })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(user.id)
     .setIssuedAt()
@@ -24,9 +25,9 @@ export async function verifyAccessToken(token: string, secret: string): Promise<
     algorithms: ["HS256"],
   });
 
-  if (typeof payload.sub !== "string" || typeof payload.username !== "string") {
+  if (typeof payload.sub !== "string" || typeof payload.username !== "string" || typeof payload.sid !== "string") {
     throw new Error("Invalid token");
   }
 
-  return { id: payload.sub, username: payload.username };
+  return { id: payload.sub, username: payload.username, sessionId: payload.sid };
 }

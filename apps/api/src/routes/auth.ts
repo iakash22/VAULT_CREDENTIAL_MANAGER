@@ -1,8 +1,9 @@
+import { Prisma } from "@prisma/client";
 import { KDF_DEFAULTS } from "@vault/crypto";
 import type { FastifyInstance } from "fastify";
 import { dummyKdfParams } from "../auth/dummyKdf.js";
-import { signAccessToken } from "../auth/jwt.js";
 import { kdfQuerySchema, loginBodySchema, parseOrThrow, registerBodySchema } from "../auth/schemas.js";
+import { endAllSessions, endSession, renewSession, startSession } from "../auth/sessions.js";
 import {
   countUsers,
   findUserByUsername,
@@ -56,15 +57,18 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         authHash: hashed.hash,
         authSalt: hashed.salt,
         kdf: body.kdf,
+        wrappedKey: body.wrappedKey,
+      }).catch((error: unknown) => {
+        // Two sign-ups at once can both pass the check above.
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+          throw new HttpError(409, "Username is already taken");
+        }
+        throw error;
       });
 
-      const token = await signAccessToken(user, app.config.JWT_SECRET, app.config.JWT_EXPIRES_SEC);
+      const session = await startSession(db, user, app.config);
       reply.status(201);
-      return {
-        token,
-        expiresIn: app.config.JWT_EXPIRES_SEC,
-        user: { id: user.id, username: user.username },
-      };
+      return session;
     },
   );
 
@@ -99,12 +103,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     }
 
     await resetFailedLogins(db, user.id);
-    const token = await signAccessToken(user, app.config.JWT_SECRET, app.config.JWT_EXPIRES_SEC);
-    return {
-      token,
-      expiresIn: app.config.JWT_EXPIRES_SEC,
-      user: { id: user.id, username: user.username },
-    };
+    return startSession(db, user, app.config);
   });
 
   app.get("/kdf-params", { config: { rateLimit: AUTH_RATE_LIMIT } }, async (request) => {
@@ -120,19 +119,32 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     if (!request.user) {
       throw new HttpError(401, "Unauthorized");
     }
-    const token = await signAccessToken(request.user, app.config.JWT_SECRET, app.config.JWT_EXPIRES_SEC);
-    return {
-      token,
-      expiresIn: app.config.JWT_EXPIRES_SEC,
-      user: request.user,
-    };
+    return renewSession(requireDb(app.db), request.user.sessionId, request.user.id, app.config);
+  });
+
+  app.post("/logout", { preHandler: app.authenticate }, async (request, reply) => {
+    if (!request.user) {
+      throw new HttpError(401, "Unauthorized");
+    }
+    await endSession(requireDb(app.db), request.user.sessionId, request.user.id);
+    reply.status(204);
+    return null;
+  });
+
+  app.post("/logout-all", { preHandler: app.authenticate }, async (request, reply) => {
+    if (!request.user) {
+      throw new HttpError(401, "Unauthorized");
+    }
+    await endAllSessions(requireDb(app.db), request.user.id);
+    reply.status(204);
+    return null;
   });
 
   app.get("/me", { preHandler: app.authenticate }, async (request) => {
     if (!request.user) {
       throw new HttpError(401, "Unauthorized");
     }
-    return request.user;
+    return { id: request.user.id, username: request.user.username };
   });
 
   app.get("/defaults", async () => ({

@@ -29,6 +29,12 @@ export async function vaultRoutes(app: FastifyInstance): Promise<void> {
       throw new HttpError(409, "Vault key already exists");
     }
 
+    // This route now only repairs accounts left without a key by an interrupted sign-up.
+    // If secrets exist, their key was lost, and a new one would hide that.
+    if ((await db.secret.count({ where: { userId: request.user.id } })) > 0) {
+      throw new HttpError(409, "This vault has secrets but no key. Restore the database from a backup.");
+    }
+
     await insertVaultKey(db, request.user.id, body.wrappedKey);
     reply.status(201);
     return { wrappedKey: body.wrappedKey };

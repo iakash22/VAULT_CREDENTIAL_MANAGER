@@ -20,13 +20,13 @@ All containers share the default Compose network. Postgres is not exposed in pro
 |------|--------|
 | Linux VPS | Ubuntu 22.04+ recommended (1 vCPU, 1 GB RAM minimum) |
 | Domain | DNS `A` record → server public IP |
-| Docker | Engine 24+ and Compose v2 |
+| Docker | Engine 24+ and Compose 2.24.4+ (`docker compose version`) |
 | Ports | 80 and 443 open to the world (unless using private Tailscale access) |
 
 ## 1. Prepare the server
 
 ```bash
-sudo apt update && sudo apt install -y git docker.io docker-compose-plugin
+sudo apt update && sudo apt install -y git docker.io docker-compose-v2
 sudo usermod -aG docker $USER
 # log out and back in
 ```
@@ -47,7 +47,8 @@ VAULT_DOMAIN=vault.example.com
 CORS_ORIGIN=https://vault.example.com
 
 POSTGRES_USER=vault
-POSTGRES_PASSWORD=<long-random-password>
+# Letters and digits only: this goes into a connection URL
+POSTGRES_PASSWORD=<openssl rand -hex 32>
 POSTGRES_DB=vault
 
 JWT_SECRET=<node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))">
@@ -70,7 +71,7 @@ This script:
 1. Builds images and starts Postgres, API, Web, and Nginx (HTTP bootstrap config).
 2. Runs Certbot `certonly --webroot` for your domain.
 3. Renders `infra/nginx/nginx.active.conf` from the production template.
-4. Restarts Nginx with HTTPS and starts the Certbot renew loop (every 12 h).
+4. Restarts Nginx with HTTPS and starts the Certbot renew loop (every 12 h). Nginx reloads every 12 h to pick up renewed certificates.
 
 **Staging test** (avoid rate limits while experimenting):
 
@@ -93,7 +94,9 @@ curl -s https://vault.example.com/api/v1/health | jq
 curl -s https://vault.example.com/api/v1/ready | jq
 ```
 
-Register the first user in the browser at `https://vault.example.com`.
+Register the first user at `https://vault.example.com/create`. Later sign-ins are at `/unlock`. The other pages (`/`, `/how-it-works`, `/security`, `/docs`, `/support`) are public.
+
+To show a contact on the Support page, set `VITE_SUPPORT_EMAIL` or `VITE_SUPPORT_URL` in `.env` and rebuild.
 
 ## Local full stack (self-signed HTTPS)
 
@@ -161,14 +164,14 @@ For private hosts without public HTTP, use **Let's Encrypt DNS challenge** or se
 | Logs | `docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile production logs -f` |
 | Restart API | `docker compose ... restart api` |
 | DB backup | `docker compose exec postgres pg_dump -U vault vault > backup.sql` |
-| Renew certs manually | `docker compose ... run --rm certbot renew --webroot -w /var/www/certbot` |
+| Renew certs manually | `docker compose ... run --rm --entrypoint certbot certbot renew --webroot -w /var/www/certbot` |
 | Pull + rebuild | `git pull && docker compose ... up -d --build` |
 
 ## Security checklist
 
 - [ ] Strong `POSTGRES_PASSWORD` and `JWT_SECRET` in `.env` (never commit `.env`)
 - [ ] `CORS_ORIGIN` matches your exact HTTPS origin
-- [ ] Postgres port **not** exposed publicly (prod compose sets `ports: []`)
+- [ ] Postgres port **not** exposed publicly (prod compose sets `ports: !reset []`)
 - [ ] Firewall: only 22, 80, 443 (or Tailscale-only 443)
 - [ ] Register one user in single-user mode, then keep `SINGLE_USER_MODE=true`
 - [ ] Automated Certbot renewal container running

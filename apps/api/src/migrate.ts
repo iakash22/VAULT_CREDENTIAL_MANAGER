@@ -34,6 +34,16 @@ export async function migrate(db: PrismaClient): Promise<void> {
   `);
 
   await db.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS sessions (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      expires_at TIMESTAMPTZ NOT NULL
+    );
+  `);
+  await db.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS sessions_user_id_idx ON sessions(user_id);`);
+
+  await db.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS workspaces (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -58,10 +68,19 @@ export async function migrate(db: PrismaClient): Promise<void> {
 
   await db.$executeRawUnsafe(`
     DO $$ BEGIN
-      CREATE TYPE "SecretType" AS ENUM ('password', 'ssh', 'token', 'env');
+      CREATE TYPE "SecretType" AS ENUM ('password', 'ssh', 'token', 'env', 'database', 'cloud', 'document');
     EXCEPTION WHEN duplicate_object THEN NULL;
     END $$;
   `);
+
+  for (const value of ["database", "cloud", "document"]) {
+    await db.$executeRawUnsafe(`
+      DO $$ BEGIN
+        ALTER TYPE "SecretType" ADD VALUE '${value}';
+      EXCEPTION WHEN duplicate_object THEN NULL;
+      END $$;
+    `);
+  }
 
   await db.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS secrets (

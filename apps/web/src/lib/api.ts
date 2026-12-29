@@ -10,6 +10,25 @@ export class ApiError extends Error {
   }
 }
 
+function readErrorMessage(payload: unknown, status: number): string {
+  if (typeof payload !== "object" || payload === null) {
+    return `Request failed (${status})`;
+  }
+
+  const record = payload as Record<string, unknown>;
+  if (typeof record.message === "string" && record.message.trim().length > 0) {
+    return record.message;
+  }
+  if (typeof record.error === "string" && record.error.trim().length > 0) {
+    return record.error;
+  }
+
+  return `Request failed (${status})`;
+}
+
+/** Fired with the rejected token when the server no longer accepts a session. */
+export const SESSION_ENDED = "vault:session-ended";
+
 export async function request<T>(
   path: string,
   init: RequestInit & { token?: string } = {},
@@ -34,11 +53,10 @@ export async function request<T>(
     | ApiErrorResponse;
 
   if (!response.ok) {
-    const message =
-      typeof payload === "object" && payload !== null && "error" in payload && typeof payload.error === "string"
-        ? payload.error
-        : `Request failed (${response.status})`;
-    throw new ApiError(response.status, message);
+    if (response.status === 401 && init.token) {
+      window.dispatchEvent(new CustomEvent(SESSION_ENDED, { detail: init.token }));
+    }
+    throw new ApiError(response.status, readErrorMessage(payload, response.status));
   }
 
   return payload as T;

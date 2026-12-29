@@ -23,6 +23,7 @@ model User {
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   vaultKey   UserVaultKey?
+  sessions   Session[]
   workspaces Workspace[]
   collections Collection[]
   secrets    Secret[]
@@ -38,6 +39,19 @@ model UserVaultKey {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("user_vault_keys")
+}
+
+/// One signed-in browser. Deleting the row cancels it.
+model Session {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
 }
 
 model Workspace {
@@ -82,6 +96,9 @@ enum SecretType {
   ssh
   token
   env
+  database
+  cloud
+  document
 }
 
 model Secret {

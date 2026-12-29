@@ -70,7 +70,7 @@ describeAuth("auth API", () => {
     const registered = await app.inject({
       method: "POST",
       url: "/api/v1/auth/register",
-      payload: { username, authVerifier, kdf: keys.kdf },
+      payload: { username, authVerifier, kdf: keys.kdf, wrappedKey: await wrapKey(generateVaultKey(), keys.encryptionKey) },
     });
     expect(registered.statusCode).toBe(201);
     expect(registered.json().token).toBeTypeOf("string");
@@ -122,7 +122,7 @@ describeAuth("auth API", () => {
     expect(response.statusCode).toBe(400);
   });
 
-  it("stores and retrieves a wrapped vault key", async () => {
+  it("repairs an account left without a vault key", async () => {
     if (!app) {
       throw new Error("API failed to start");
     }
@@ -139,6 +139,7 @@ describeAuth("auth API", () => {
       payload: { username, authVerifier: encodeAuthVerifier(loginKeys.authVerifier) },
     });
     const token = loggedIn.json().token as string;
+    await app.db?.userVaultKey.deleteMany({ where: { userId: loggedIn.json().user.id } });
 
     const created = await app.inject({
       method: "PUT",

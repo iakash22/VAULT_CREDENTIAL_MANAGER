@@ -1,4 +1,5 @@
 import { USERNAME_MAX, USERNAME_MIN, USERNAME_PATTERN } from "@vault/types";
+import { validateEncryptedPayload } from "@vault/crypto";
 import { z } from "zod";
 import { HttpError } from "../httpError.js";
 
@@ -31,10 +32,23 @@ const kdf = z.object({
   hashLength: z.literal(32),
 });
 
+const wrappedKey = z.custom<ReturnType<typeof validateEncryptedPayload>>(
+  (value) => {
+    try {
+      validateEncryptedPayload(value);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  { message: "Invalid encrypted payload" },
+);
+
 export const registerBodySchema = z.object({
   username,
   authVerifier,
   kdf,
+  wrappedKey,
 });
 
 export const loginBodySchema = z.object({

@@ -1,0 +1,4 @@
+# Linux servers run these, so they must never get Windows line endings.
+*.sh text eol=lf
+Dockerfile text eol=lf
+*.conf text eol=lf

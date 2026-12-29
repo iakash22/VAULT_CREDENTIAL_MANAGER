@@ -39,6 +39,8 @@ services:
       - .env
     environment:
       NODE_ENV: ${NODE_ENV:-development}
+      # nginx is the one proxy in front of the API.
+      TRUST_PROXY_HOPS: 1
       DATABASE_URL: postgresql://${POSTGRES_USER:-vault}:${POSTGRES_PASSWORD:-change-this-dev-password}@postgres:5432/${POSTGRES_DB:-vault}
     depends_on:
       postgres:
@@ -62,6 +64,8 @@ services:
         VITE_IDLE_LOCK_MINUTES: ${VITE_IDLE_LOCK_MINUTES:-15}
         VITE_JWT_REFRESH_BEFORE_SEC: ${VITE_JWT_REFRESH_BEFORE_SEC:-120}
         VITE_CLIPBOARD_CLEAR_MS: ${VITE_CLIPBOARD_CLEAR_MS:-30000}
+        VITE_SUPPORT_EMAIL: ${VITE_SUPPORT_EMAIL:-}
+        VITE_SUPPORT_URL: ${VITE_SUPPORT_URL:-}
     restart: unless-stopped
     depends_on:
       api:

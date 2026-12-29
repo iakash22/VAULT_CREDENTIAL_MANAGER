@@ -8,6 +8,8 @@ export default defineConfig({
   test: {
     environment: "node",
     hookTimeout: 30_000,
+    // Test files share one database, and each creates the tables when it starts.
+    fileParallelism: false,
     include: ["src/**/*.test.ts"],
     env: {
       NODE_ENV: "test",

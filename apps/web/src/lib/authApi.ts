@@ -3,7 +3,7 @@ import {
   type AuthSessionResponse,
   type AuthUser,
   type KdfParamsResponse,
-  type PublicKdfParams,
+  type RegisterRequest,
 } from "@vault/types";
 import { request } from "./api";
 
@@ -12,14 +12,10 @@ export function fetchKdfParams(username: string): Promise<KdfParamsResponse> {
   return request<KdfParamsResponse>(`${API_PATHS.authKdfParams}?${query.toString()}`);
 }
 
-export function registerAccount(
-  username: string,
-  authVerifier: string,
-  kdf: PublicKdfParams,
-): Promise<AuthSessionResponse> {
+export function registerAccount(body: RegisterRequest): Promise<AuthSessionResponse> {
   return request<AuthSessionResponse>(API_PATHS.authRegister, {
     method: "POST",
-    body: JSON.stringify({ username, authVerifier, kdf }),
+    body: JSON.stringify(body),
   });
 }
 
@@ -39,4 +35,14 @@ export function refreshSession(token: string): Promise<AuthSessionResponse> {
     method: "POST",
     token,
   });
+}
+
+/** Cancels this session on the server. keepalive lets it finish if the tab is closing. */
+export function endSession(token: string): Promise<void> {
+  return request<void>(API_PATHS.authLogout, { method: "POST", token, keepalive: true });
+}
+
+/** Cancels every session of this account, on every device. */
+export function endAllSessions(token: string): Promise<void> {
+  return request<void>(API_PATHS.authLogoutAll, { method: "POST", token });
 }

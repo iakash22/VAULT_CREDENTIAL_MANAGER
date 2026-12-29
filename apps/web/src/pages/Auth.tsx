@@ -1,146 +1,207 @@
 import { deriveMasterKeySet, encodeAuthVerifier } from "@vault/crypto";
-import { validateMasterPassword, validateUsername } from "@vault/types";
+import { validateMasterPassword, validateUsername, type AuthSessionResponse } from "@vault/types";
 import { useState, type FormEvent } from "react";
 import { useAuth } from "../auth/useAuth";
+import { Brand } from "../components/Brand";
 import { PasswordField } from "../components/PasswordField";
+import { ActionButton } from "../components/ui/ActionButton";
+import { LiquidGlass } from "../components/ui/LiquidGlass";
+import { ErrorNote } from "../components/ui/Surface";
+import { TextField } from "../components/ui/TextField";
+import { ApiError } from "../lib/api";
 import { fetchKdfParams, loginAccount, registerAccount } from "../lib/authApi";
 import { fetchVaultKey, storeVaultKey } from "../lib/vaultApi";
+import { CREATE, goTo, Link, UNLOCK } from "../navigation/path";
 import { createWrappedVaultKey, unlockVaultKey } from "../lib/vaultCrypto";
 
 type Mode = "login" | "register";
+type Errors = { username?: string | null; password?: string | null; confirm?: string | null };
 
-export function AuthPage() {
+function failureMessage(error: unknown, mode: Mode): string {
+  if (!(error instanceof ApiError)) {
+    return error instanceof TypeError ? "Can't reach the server. Check that it is running, then try again." : error instanceof Error ? error.message : "Something went wrong. Try again.";
+  }
+  switch (error.status) {
+    case 401:
+      return "That username and master password don't match.";
+    case 409:
+      return mode === "register" ? "This vault already has an owner. Unlock it instead." : error.message;
+    case 423:
+      return "Too many wrong attempts, so this account is locked for a while. Try again later.";
+    case 429:
+      return "Too many attempts. Wait a few minutes and try again.";
+    default:
+      return error.status >= 500 ? "The server isn't ready. Try again in a moment." : error.message;
+  }
+}
+
+export function AuthPage({ mode }: { mode: Mode }) {
   const { setSession } = useAuth();
-  const [mode, setMode] = useState<Mode>("login");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [errors, setErrors] = useState<Errors>({});
+  const [failure, setFailure] = useState<string | null>(null);
+  const [step, setStep] = useState<string | null>(null);
+  const registering = mode === "register";
 
-  async function onSubmit(event: FormEvent) {
-    event.preventDefault();
-    setError(null);
+  async function register() {
+    setStep("Making your key…");
+    const keys = await deriveMasterKeySet(password);
+    setStep("Sealing the vault…");
+    const { vaultKey, wrappedKey } = await createWrappedVaultKey(keys.encryptionKey);
+    const response = await registerAccount({ username: username.trim(), authVerifier: encodeAuthVerifier(keys.authVerifier), kdf: keys.kdf, wrappedKey });
+    open(response, keys.encryptionKey, vaultKey);
+  }
 
-    const usernameError = validateUsername(username);
-    if (usernameError) {
-      setError(usernameError);
-      return;
-    }
-    const passwordError = validateMasterPassword(password);
-    if (passwordError) {
-      setError(passwordError);
-      return;
-    }
-    if (mode === "register" && password !== confirm) {
-      setError("Passwords do not match");
-      return;
-    }
+  async function login() {
+    setStep("Making your key…");
+    const { kdf } = await fetchKdfParams(username.trim());
+    const keys = await deriveMasterKeySet(password, kdf);
+    setStep("Unlocking…");
+    const response = await loginAccount(username.trim(), encodeAuthVerifier(keys.authVerifier));
+    open(response, keys.encryptionKey, await loadVaultKey(response.token, keys.encryptionKey));
+  }
 
-    setBusy(true);
+  async function loadVaultKey(token: string, encryptionKey: Uint8Array): Promise<Uint8Array> {
     try {
-      if (mode === "register") {
-        const keys = await deriveMasterKeySet(password);
-        const session = await registerAccount(username, encodeAuthVerifier(keys.authVerifier), keys.kdf);
-        const { vaultKey, wrappedKey } = await createWrappedVaultKey(keys.encryptionKey);
-        await storeVaultKey(session.token, wrappedKey);
-        setSession({
-          token: session.token,
-          expiresAt: Date.now() + session.expiresIn * 1000,
-          user: session.user,
-          encryptionKey: keys.encryptionKey,
-          vaultKey,
-        });
-        return;
-      }
-
-      const { kdf } = await fetchKdfParams(username);
-      const keys = await deriveMasterKeySet(password, kdf);
-      const session = await loginAccount(username, encodeAuthVerifier(keys.authVerifier));
-      const { wrappedKey } = await fetchVaultKey(session.token);
-      const vaultKey = await unlockVaultKey(keys.encryptionKey, wrappedKey);
-      setSession({
-        token: session.token,
-        expiresAt: Date.now() + session.expiresIn * 1000,
-        user: session.user,
-        encryptionKey: keys.encryptionKey,
-        vaultKey,
-      });
+      const { wrappedKey } = await fetchVaultKey(token);
+      return await unlockVaultKey(encryptionKey, wrappedKey);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Authentication failed");
-    } finally {
-      setBusy(false);
+      if (!(cause instanceof ApiError && cause.status === 404)) {
+        throw cause;
+      }
+      // An older sign-up was cut off before its key was saved. The server refuses this if any secrets exist.
+      const { vaultKey, wrappedKey } = await createWrappedVaultKey(encryptionKey);
+      await storeVaultKey(token, wrappedKey);
+      return vaultKey;
     }
   }
 
+  function open(response: AuthSessionResponse, encryptionKey: Uint8Array, vaultKey: Uint8Array) {
+    setSession({
+      token: response.token,
+      expiresAt: Date.now() + response.expiresIn * 1000,
+      user: response.user,
+      encryptionKey,
+      vaultKey,
+    });
+  }
+
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    const next: Errors = {
+      username: validateUsername(username),
+      password: registering ? validateMasterPassword(password) : password ? null : "Enter your master password.",
+      confirm: registering && password !== confirm ? "The passwords don't match." : null,
+    };
+    setErrors(next);
+    setFailure(null);
+    const firstInvalid = (["username", "password", "confirm"] as const).find((field) => next[field]);
+    if (firstInvalid) {
+      document.getElementById(firstInvalid)?.focus();
+      return;
+    }
+    try {
+      await (registering ? register() : login());
+    } catch (cause) {
+      setFailure(failureMessage(cause, mode));
+      setStep(null);
+    }
+  }
+
+  function switchMode() {
+    goTo(registering ? UNLOCK : CREATE, { replace: true });
+    setErrors({});
+    setFailure(null);
+    setConfirm("");
+  }
+
   return (
-    <div className="relative flex min-h-dvh items-center justify-center px-4 py-8">
-      <div className="pointer-events-none absolute -left-16 top-16 h-64 w-64 animate-pulseGlow rounded-full bg-accent-500/20 blur-3xl" />
-      <div className="pointer-events-none absolute -right-10 bottom-10 h-72 w-72 animate-pulseGlow rounded-full bg-indigo-500/20 blur-3xl" />
-
-      <form onSubmit={(event) => void onSubmit(event)} className="glass-panel w-full max-w-md rounded-3xl p-6 md:p-8">
-        <p className="text-xs uppercase tracking-[0.2em] text-accent-300">Vault</p>
-        <h1 className="mt-2 font-display text-3xl font-semibold">
-          {mode === "login" ? "Unlock" : "Create vault"}
-        </h1>
-        <p className="mt-3 text-sm leading-6 text-slate-300">
-          Your master password never leaves this device. The server only stores a verifier hash and
-          salt — not the encryption key.
-        </p>
-
-        <div className="mt-6 grid gap-4">
-          <label className="block" htmlFor="username">
-            <span className="mb-2 block text-sm text-slate-300">Username</span>
-            <input
-              id="username"
-              value={username}
-              autoComplete="username"
-              onChange={(event) => setUsername(event.target.value)}
-              className="w-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm outline-none"
-            />
-          </label>
-
-          <PasswordField
-            id="password"
-            label="Master password"
-            value={password}
-            onChange={setPassword}
-            autoComplete={mode === "login" ? "current-password" : "new-password"}
-          />
-
-          {mode === "register" ? (
-            <PasswordField
-              id="confirm"
-              label="Confirm password"
-              value={confirm}
-              onChange={setConfirm}
-              autoComplete="new-password"
-              hint="Must match exactly"
-            />
-          ) : null}
+    <div className="scroll relative h-dvh">
+      <div className="mx-auto flex min-h-full max-w-6xl flex-col gap-8 px-5 py-6 md:px-10 md:py-8">
+        <div className="flex items-center justify-between gap-4">
+          <Link href="/" aria-label="Vault home" className="rounded-full"><Brand /></Link>
+          <nav aria-label="Help" className="flex text-[15px] font-medium text-fg/85">
+            <Link href="/how-it-works" className="hidden rounded-full px-3 py-2 hover:text-fg sm:block">How it works</Link>
+            <Link href="/docs" className="rounded-full px-3 py-2 hover:text-fg">Docs</Link>
+            <Link href="/support" className="rounded-full px-3 py-2 hover:text-fg">Support</Link>
+          </nav>
         </div>
+        <div className="grid flex-1 items-center gap-10 lg:grid-cols-[1.15fr_26rem] lg:gap-16">
+          <div className="rise max-w-xl">
+            <h1 className="text-[2.75rem] font-semibold leading-[0.98] tracking-[-0.045em] sm:text-6xl lg:text-7xl">
+              Your keys.
+              <br />
+              <span className="iridescent">Nobody else’s.</span>
+            </h1>
+            <p className="mt-5 hidden max-w-md text-lg leading-7 text-fg/85 sm:block">
+              Secrets are encrypted on this device before they leave it. The server only ever holds sealed data.
+            </p>
+          </div>
 
-        {error ? <p className="mt-4 text-sm text-rose-300">{error}</p> : null}
-
-        <button
-          type="submit"
-          disabled={busy}
-          className="mt-6 w-full rounded-2xl bg-accent-500 py-3 text-sm font-semibold text-ink-950 transition hover:bg-accent-400 disabled:opacity-60"
-        >
-          {busy ? "Deriving key…" : mode === "login" ? "Sign in" : "Create account"}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setMode(mode === "login" ? "register" : "login");
-            setError(null);
-          }}
-          className="mt-4 w-full text-sm text-slate-400 hover:text-white"
-        >
-          {mode === "login" ? "Need an account? Create the first vault" : "Already registered? Sign in"}
-        </button>
-      </form>
+          <form onSubmit={(event) => void onSubmit(event)} noValidate aria-labelledby="auth-title" className="glide isolate relative rounded-[2.25rem] p-6 sm:p-8">
+            <LiquidGlass radius={36} bend={130} blur={7} tint="rgb(var(--glass) / 0.62)" />
+            <h2 id="auth-title" className="text-2xl font-semibold tracking-[-0.02em]">{registering ? "Create your vault" : "Unlock your vault"}</h2>
+            <div className="mt-6 grid gap-5">
+              <TextField
+                id="username"
+                label="Username"
+                value={username}
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                autoFocus
+                error={errors.username}
+                onChange={(value) => {
+                  setUsername(value);
+                  setErrors((current) => ({ ...current, username: null }));
+                }}
+              />
+              <PasswordField
+                id="password"
+                label="Master password"
+                value={password}
+                meter={registering}
+                autoComplete={registering ? "new-password" : "current-password"}
+                error={errors.password}
+                onChange={(value) => {
+                  setPassword(value);
+                  setErrors((current) => ({ ...current, password: null }));
+                }}
+              />
+              {registering ? (
+                <>
+                  <PasswordField
+                    id="confirm"
+                    label="Repeat master password"
+                    value={confirm}
+                    autoComplete="new-password"
+                    error={errors.confirm}
+                    onChange={(value) => {
+                      setConfirm(value);
+                      setErrors((current) => ({ ...current, confirm: null }));
+                    }}
+                  />
+                  <p className="rounded-2xl bg-amber-300/10 px-4 py-3 text-sm leading-6 text-amber-300">
+                    Keep this password safe. If you forget it, nobody can recover your secrets.
+                  </p>
+                </>
+              ) : null}
+              {failure ? <ErrorNote message={failure} /> : null}
+              <ActionButton type="submit" pending={step !== null} pendingLabel={step ?? undefined} className="btn btn-primary !h-12 w-full text-[15px]">
+                {registering ? "Create vault" : "Unlock"}
+              </ActionButton>
+            </div>
+            <p className="mt-5 text-center text-sm text-mute">
+              {registering ? "Already have a vault?" : "First time here?"}{" "}
+              <button type="button" onClick={switchMode} disabled={step !== null} className="rounded font-semibold text-fg underline decoration-white/30 underline-offset-4 hover:decoration-accent-300">
+                {registering ? "Unlock it" : "Create a vault"}
+              </button>
+            </p>
+          </form>
+        </div>
+      </div>
     </div>
   );
 }

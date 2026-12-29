@@ -1,40 +1,71 @@
-import type { Tab } from "../navigation/types";
+import { useState } from "react";
+import { useApp } from "../navigation/appContext";
+import { NAV, type Page } from "../navigation/types";
+import { Dialog } from "./ui/Dialog";
+import { Icon, type IconName } from "./ui/Icon";
+import { LiquidGlass } from "./ui/LiquidGlass";
 
-const items: Array<{ id: Tab; label: string; icon: string }> = [
-  { id: "home", label: "Home", icon: "M4 10.5L12 4l8 6.5V19a1 1 0 01-1 1h-5v-6H10v6H5a1 1 0 01-1-1v-8.5z" },
-  { id: "vault", label: "Vault", icon: "M12 3l8 4.5v6.2c0 4.2-3.4 7.8-8 9.3-4.6-1.5-8-5.1-8-9.3V7.5L12 3z" },
-  { id: "collections", label: "Folders", icon: "M4 7h16M4 12h16M4 17h10" },
-  { id: "settings", label: "Settings", icon: "M12 8.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7zM4 12h2m12 0h2" },
-];
+const PRIMARY: Page[] = ["home", "secrets", "folders"];
 
-interface BottomNavProps {
-  active: Tab;
-  onChange: (tab: Tab) => void;
-}
+/** Phone navigation: a floating lens with Add in the middle, where the thumb is. */
+export function BottomNav() {
+  const { route, navigate, openAddSecret } = useApp();
+  const [moreOpen, setMoreOpen] = useState(false);
+  const rest = NAV.filter((item) => !PRIMARY.includes(item.page));
+  const slot = route.page === "home" ? 0 : route.page === "secrets" ? 1 : route.page === "folders" ? 3 : 4;
 
-export function BottomNav({ active, onChange }: BottomNavProps) {
+  const tab = (item: { page: Page; label: string; icon: IconName }) => (
+    <TabButton key={item.page} label={item.label} icon={item.icon} active={route.page === item.page} onClick={() => navigate({ page: item.page })} />
+  );
+
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-20 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:hidden">
-      <div className="glass-panel mx-auto grid max-w-md grid-cols-4 rounded-2xl p-1.5">
-        {items.map((item) => {
-          const selected = item.id === active;
-          return (
+    <nav aria-label="Main" className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 md:hidden">
+      <div className="isolate relative mx-auto grid h-[4.5rem] max-w-md grid-cols-5 items-center rounded-full px-2">
+        <LiquidGlass radius={36} blur={9} bend={60} tint="color-mix(in srgb, rgb(var(--accent-glow) / 0.72) 16%, rgb(var(--glass) / 0.72))" />
+        <span
+          aria-hidden="true"
+          className="row-active rim absolute left-2 h-[3.6rem] w-[calc((100%-1rem)/5)] rounded-full transition-transform duration-500 [transition-timing-function:cubic-bezier(0.22,1.25,0.36,1)]"
+          style={{ transform: `translateX(${slot * 100}%)` }}
+        />
+        {NAV.slice(0, 2).map(tab)}
+        <button type="button" aria-label="Add secret" onClick={() => openAddSecret(route.folderId)} className="btn btn-primary mx-auto !h-12 !w-12 !px-0">
+          <Icon name="plus" className="h-5 w-5" />
+        </button>
+        {NAV.slice(2, 3).map(tab)}
+        <TabButton label="More" icon="more" active={slot === 4} onClick={() => setMoreOpen(true)} />
+      </div>
+      {moreOpen ? (
+        <Dialog label="More pages" onClose={() => setMoreOpen(false)} className="p-3 pb-8">
+          {rest.map((item) => (
             <button
-              key={item.id}
+              key={item.page}
               type="button"
-              onClick={() => onChange(item.id)}
-              className={`flex flex-col items-center gap-1 rounded-xl px-2 py-2.5 text-[11px] transition-all duration-300 ${
-                selected ? "nav-item-active bg-white/15 text-white" : "text-slate-400 hover:text-slate-200"
-              }`}
+              onClick={() => {
+                setMoreOpen(false);
+                navigate({ page: item.page });
+              }}
+              className="row !px-4 !py-3.5 text-base font-medium"
             >
-              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8">
-                <path d={item.icon} strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
+              <Icon name={item.icon} className="theme-icon h-5 w-5" />
               {item.label}
             </button>
-          );
-        })}
-      </div>
+          ))}
+        </Dialog>
+      ) : null}
     </nav>
+  );
+}
+
+function TabButton({ label, icon, active, onClick }: { label: string; icon: IconName; active: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-current={active ? "page" : undefined}
+      onClick={onClick}
+      className={`relative flex h-full flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${active ? "text-fg" : "text-mute"}`}
+    >
+      <Icon name={icon} className={"theme-icon h-[22px] w-[22px]"} />
+      {label}
+    </button>
   );
 }

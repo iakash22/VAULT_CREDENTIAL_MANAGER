@@ -32,7 +32,10 @@ export {
 export {
   SECRET_TYPE_LABELS,
   SECRET_TYPES,
+  type CloudSecretData,
   type CreateSecretRequest,
+  type DatabaseSecretData,
+  type DocumentSecretData,
   type EnvSecretData,
   type PasswordSecretData,
   type SearchSecretsQuery,

@@ -1,100 +1,127 @@
 import { useState } from "react";
-import { useAuth } from "../auth/useAuth";
-import { GlassCard } from "../components/ui/GlassCard";
-import { PageHeader } from "../components/ui/PageHeader";
-import { fetchHealth, fetchReady } from "../lib/api";
-import { fetchMe } from "../lib/authApi";
-import { runCryptoSelfTest, type SelfTestResult } from "../lib/cryptoSelfTest";
-import { CLIPBOARD_CLEAR_MS, IDLE_LOCK_MINUTES, JWT_REFRESH_BEFORE_SEC } from "../lib/securityConfig";
+import type { Session } from "../auth/authContext";
+import { AppearancePanel } from "../components/AppearancePanel";
+import { ActionButton } from "../components/ui/ActionButton";
+import { Icon } from "../components/ui/Icon";
+import { PageTitle, Surface } from "../components/ui/Surface";
+import { fetchReady } from "../lib/api";
+import { endAllSessions, fetchMe } from "../lib/authApi";
+import { runCryptoSelfTest } from "../lib/cryptoSelfTest";
+import { plural } from "../lib/format";
+import { CLIPBOARD_CLEAR_MS, IDLE_LOCK_MINUTES } from "../lib/securityConfig";
+import { useApp } from "../navigation/appContext";
 
-interface ProbeState {
-  loading: boolean;
-  error: string | null;
-  health?: string;
-  ready?: string;
-  me?: string;
+const MISSING = ["Second factor at sign-in", "Sharing with other people", "Editing a saved secret", "Changing the master password", "Export and backup from the app", "Command line and integrations"];
+
+interface CheckResult {
+  ok: boolean;
+  message: string;
 }
 
-export function SettingsPage() {
-  const { session } = useAuth();
-  const [probe, setProbe] = useState<ProbeState>({ loading: false, error: null });
-  const [selfTest, setSelfTest] = useState<SelfTestResult | null>(null);
-  const [testing, setTesting] = useState(false);
-  const remainingMin = session ? Math.max(1, Math.round((session.expiresAt - Date.now()) / 60000)) : 0;
+export function SettingsPage({ session }: { session: Session }) {
+  const { lock } = useApp();
 
-  async function onProbeApi() {
-    setProbe({ loading: true, error: null });
+  async function lockEverywhere(): Promise<CheckResult> {
     try {
-      const [health, ready, me] = await Promise.all([
-        fetchHealth(),
-        fetchReady(),
-        session ? fetchMe(session.token) : Promise.resolve(null),
-      ]);
-      setProbe({
-        loading: false,
-        error: null,
-        health: `${health.status} · phase ${health.phase} · ${health.version}`,
-        ready: `${ready.status} · database ${ready.checks.database}`,
-        me: me ? `signed in as ${me.username}` : undefined,
-      });
-    } catch (error) {
-      setProbe({
-        loading: false,
-        error: error instanceof Error ? error.message : "API probe failed",
-      });
+      await endAllSessions(session.token);
+      lock();
+      return { ok: true, message: "Locked everywhere." };
+    } catch {
+      return { ok: false, message: "That didn't go through. Check the server, then try again." };
     }
   }
 
-  async function onSelfTest() {
-    setTesting(true);
-    setSelfTest(null);
+  async function checkEncryption(): Promise<CheckResult> {
     const result = await runCryptoSelfTest();
-    setSelfTest(result);
-    setTesting(false);
+    return { ok: result.ok, message: result.ok ? `Working. Sealed and opened a test secret in ${(result.elapsedMs / 1000).toFixed(1)}s.` : result.message };
+  }
+
+  async function checkServer(): Promise<CheckResult> {
+    try {
+      const [ready] = await Promise.all([fetchReady(), fetchMe(session.token)]);
+      return ready.status === "ready"
+        ? { ok: true, message: "Connected. The database is answering and your session is valid." }
+        : { ok: false, message: "The server answered, but its database isn't ready." };
+    } catch (cause) {
+      return { ok: false, message: cause instanceof Error ? cause.message : "The server did not answer." };
+    }
   }
 
   return (
-    <section className="grid gap-4">
-      <GlassCard>
-        <PageHeader
-          title="Settings"
-          description={`JWT refreshes ~${JWT_REFRESH_BEFORE_SEC}s before expiry. Idle lock after ${IDLE_LOCK_MINUTES} min. ~${remainingMin} min left on current token.`}
-        />
-      </GlassCard>
+    <>
+      <PageTitle title="Settings" />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Surface label="Profile" className="flex flex-wrap items-center gap-x-8 gap-y-5 p-5 md:p-6 lg:col-span-2">
+          <div className="flex min-w-0 flex-[1_1_16rem] items-center gap-4">
+            <span aria-hidden="true" className="rim grid h-16 w-16 shrink-0 place-items-center rounded-full bg-accent-400/20 text-2xl font-semibold text-accent-200">
+              {session.user.username.slice(0, 1).toUpperCase()}
+            </span>
+            <div className="min-w-0">
+              <h2 className="truncate text-2xl font-semibold tracking-[-0.02em]">{session.user.username}</h2>
+              <p className="mt-1 text-sm leading-6 text-mute">
+                Locks after {plural(IDLE_LOCK_MINUTES, "idle minute")}. Copied values clear after {plural(Math.round(CLIPBOARD_CLEAR_MS / 1000), "second")}.
+              </p>
+            </div>
+          </div>
+          <button type="button" onClick={lock} className="btn btn-primary">
+            <Icon name="lock" />
+            Lock now
+          </button>
+        </Surface>
+        <AppearancePanel />
+        <Surface label="Checks and sessions" className="p-5 md:p-6">
+          <h2 className="text-lg font-semibold tracking-tight">Checks and sessions</h2>
+          <div className="mt-3 divide-y divide-white/10">
+            <Check title="Encryption" detail="Seals and opens a throwaway secret in this browser." run={checkEncryption} />
+            <Check title="Server" detail="Confirms the server, its database and your session." run={checkServer} />
+            <Check title="Lock every device" detail="Ends every open session, including this one. You sign in again with your master password." run={lockEverywhere} action="Lock all" pending="Locking" />
+          </div>
+        </Surface>
+        <Surface label="Shortcuts" className="hidden p-5 md:block md:p-6">
+          <h2 className="text-lg font-semibold tracking-tight">Shortcuts</h2>
+          <dl className="mt-3 divide-y divide-white/10 text-[15px]">
+            {[["Search everything", "Ctrl K"], ["Add a secret", "N"], ["Save the form you are in", "Ctrl Enter"]].map(([label, keys]) => (
+              <div key={label} className="flex items-center justify-between gap-4 py-3">
+                <dt className="text-mute">{label}</dt>
+                <dd><kbd className="kbd">{keys}</kbd></dd>
+              </div>
+            ))}
+          </dl>
+        </Surface>
+        <Surface label="Not available yet" className="p-5 md:p-6">
+          <h2 className="text-lg font-semibold tracking-tight">Not in this vault yet</h2>
+          <ul className="mt-4 grid gap-2.5 text-[15px] text-mute">
+            {MISSING.map((item) => (
+              <li key={item} className="flex items-center gap-3">
+                <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-white/30" />
+                {item}
+              </li>
+            ))}
+          </ul>
+        </Surface>
+      </div>
+    </>
+  );
+}
 
-      <GlassCard>
-        <h2 className="text-lg font-medium">Security</h2>
-        <ul className="mt-3 grid gap-2 text-sm text-slate-300">
-          <li>Rate limiting + login lockout on API</li>
-          <li>Auto-lock on idle and JWT expiry</li>
-          <li>Silent JWT refresh (no re-entering master password)</li>
-          <li>Clipboard clears {Math.round(CLIPBOARD_CLEAR_MS / 1000)}s after copy</li>
-        </ul>
-        <p className="mt-3 text-xs text-slate-500">See docs/SECURITY-HARDENING.md for attack vectors.</p>
-      </GlassCard>
+function Check({ title, detail, run, action = "Check", pending = "Checking" }: { title: string; detail: string; run: () => Promise<CheckResult>; action?: string; pending?: string }) {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<CheckResult | null>(null);
 
-      <GlassCard>
-        <h2 className="text-lg font-medium">API connectivity</h2>
-        <button type="button" onClick={() => void onProbeApi()} disabled={probe.loading} className="btn-primary mt-4">
-          {probe.loading ? "Checking…" : "Ping API"}
-        </button>
-        {probe.health ? <p className="mt-3 text-sm text-accent-300">{probe.health}</p> : null}
-        {probe.ready ? <p className="text-sm text-slate-300">{probe.ready}</p> : null}
-        {probe.me ? <p className="text-sm text-slate-300">{probe.me}</p> : null}
-        {probe.error ? <p className="mt-3 text-sm text-rose-300">{probe.error}</p> : null}
-      </GlassCard>
+  async function onRun() {
+    setBusy(true);
+    setResult(null);
+    setResult(await run());
+    setBusy(false);
+  }
 
-      <GlassCard>
-        <h2 className="text-lg font-medium">Crypto self-test</h2>
-        <button type="button" onClick={() => void onSelfTest()} disabled={testing} className="btn-ghost mt-4">
-          {testing ? "Running…" : "Run crypto self-test"}
-        </button>
-        {selfTest ? (
-          <p className={`mt-3 text-sm ${selfTest.ok ? "text-accent-300" : "text-rose-300"}`}>
-            {selfTest.ok ? "Passed" : "Failed"} · {selfTest.elapsedMs}ms · {selfTest.message}
-          </p>
-        ) : null}
-      </GlassCard>
-    </section>
+  return (
+    <div className="flex items-center gap-4 py-4">
+      <div className="min-w-0 flex-1" aria-live="polite">
+        <p className="font-medium">{title}</p>
+        <p className={`mt-0.5 text-sm leading-6 ${result ? (result.ok ? "text-accent-300" : "text-coral-300") : "text-mute"}`}>{result?.message ?? detail}</p>
+      </div>
+      <ActionButton pending={busy} pendingLabel={pending} onClick={() => void onRun()} className="btn btn-glass btn-sm">{action}</ActionButton>
+    </div>
   );
 }

@@ -33,6 +33,13 @@ export function createCollection(
   });
 }
 
+export function deleteCollection(token: string, workspaceId: string, collectionId: string): Promise<void> {
+  return request<void>(API_PATHS.workspaceCollection(workspaceId, collectionId), {
+    method: "DELETE",
+    token,
+  });
+}
+
 export function fetchWorkspaceTree(token: string, workspaceId: string): Promise<WorkspaceTreeResponse> {
   return request<WorkspaceTreeResponse>(API_PATHS.workspaceTree(workspaceId), { token });
 }

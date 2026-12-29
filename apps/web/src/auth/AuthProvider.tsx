@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { refreshSession as refreshSessionApi } from "../lib/authApi";
-import { cancelClipboardClearTimers } from "../lib/clipboard";
+import { SESSION_ENDED } from "../lib/api";
+import { endSession, refreshSession as refreshSessionApi } from "../lib/authApi";
+import { clearCopiedSecret } from "../lib/clipboard";
 import { IDLE_LOCK_MINUTES, JWT_REFRESH_BEFORE_SEC } from "../lib/securityConfig";
 import { AuthContext, type Session } from "./authContext";
 
@@ -11,18 +12,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSessionState] = useState<Session | null>(null);
   const lastActivityRef = useRef(Date.now());
   const refreshInFlightRef = useRef(false);
+  const tokenRef = useRef<string | null>(null);
+  const finalTokenRef = useRef(false);
 
   const lock = useCallback(() => {
-    cancelClipboardClearTimers();
+    if (tokenRef.current) {
+      // Best effort: if the server can't be reached, the token still runs out by itself.
+      endSession(tokenRef.current).catch(() => undefined);
+      tokenRef.current = null;
+    }
+    clearCopiedSecret();
     setSessionState(null);
   }, []);
 
   const setSession = useCallback((next: Session) => {
     lastActivityRef.current = Date.now();
+    tokenRef.current = next.token;
+    finalTokenRef.current = false;
     setSessionState(next);
   }, []);
 
   const refreshSession = useCallback((token: string, expiresInSec: number) => {
+    if (!tokenRef.current) {
+      return; // Locked while the refresh was on its way.
+    }
+    tokenRef.current = token;
+    // Near the session's time limit the server hands out shorter tokens. Asking again won't extend them.
+    finalTokenRef.current = expiresInSec <= JWT_REFRESH_BEFORE_SEC;
     setSessionState((current) =>
       current
         ? {
@@ -33,6 +49,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         : null,
     );
   }, []);
+
+  // The session was cancelled, here or from another device
+  useEffect(() => {
+    const onEnded = (event: Event) => {
+      if (tokenRef.current && (event as CustomEvent<string>).detail === tokenRef.current) {
+        tokenRef.current = null;
+        lock();
+      }
+    };
+    window.addEventListener(SESSION_ENDED, onEnded);
+    return () => window.removeEventListener(SESSION_ENDED, onEnded);
+  }, [lock]);
 
   // JWT expiry lock
   useEffect(() => {
@@ -52,7 +80,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const tick = async () => {
       const remainingSec = (session.expiresAt - Date.now()) / 1000;
-      if (remainingSec > JWT_REFRESH_BEFORE_SEC || refreshInFlightRef.current) {
+      if (remainingSec > JWT_REFRESH_BEFORE_SEC || refreshInFlightRef.current || finalTokenRef.current) {
         return;
       }
       refreshInFlightRef.current = true;

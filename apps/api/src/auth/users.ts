@@ -1,4 +1,4 @@
-import type { PublicKdfParams } from "@vault/types";
+import type { EncryptedPayload, PublicKdfParams } from "@vault/types";
 import type { PrismaClient } from "@prisma/client";
 
 export interface UserRecord {
@@ -52,13 +52,15 @@ export async function findUserByUsername(db: PrismaClient, username: string): Pr
   return row ? mapUser(row) : null;
 }
 
+/** Saves the account and its wrapped vault key in one transaction: both exist or neither does. */
 export async function insertUser(
-  db: PrismaClient,
+  db: Pick<PrismaClient, "user">,
   input: {
     username: string;
     authHash: string;
     authSalt: string;
     kdf: PublicKdfParams;
+    wrappedKey: EncryptedPayload;
   },
 ): Promise<UserRecord> {
   const row = await db.user.create({
@@ -72,6 +74,7 @@ export async function insertUser(
       kdfIterations: input.kdf.iterations,
       kdfParallelism: input.kdf.parallelism,
       kdfHashLength: input.kdf.hashLength,
+      vaultKey: { create: { wrappedKey: input.wrappedKey as object } },
     },
   });
   return mapUser(row);

@@ -24,6 +24,16 @@ export type CreateWorkspaceBody = z.infer<typeof createWorkspaceBodySchema>;
 export type WorkspaceIdParams = z.infer<typeof workspaceIdParamsSchema>;
 export type CreateCollectionBody = z.infer<typeof createCollectionBodySchema>;
 
+export const collectionParamsSchema = workspaceIdParamsSchema.extend({
+  collectionId: z.string().uuid("collectionId must be a UUID"),
+});
+
+export type CollectionParams = z.infer<typeof collectionParamsSchema>;
+
 export function parseWorkspaceParams(data: unknown): WorkspaceIdParams {
   return parseOrThrow(workspaceIdParamsSchema, data);
+}
+
+export function parseCollectionParams(data: unknown): CollectionParams {
+  return parseOrThrow(collectionParamsSchema, data);
 }

@@ -1,5 +1,6 @@
 import { MASTER_PASSWORD_MIN } from "@vault/types";
 import { useState } from "react";
+import { Icon } from "./ui/Icon";
 
 interface PasswordFieldProps {
   id: string;
@@ -7,54 +8,58 @@ interface PasswordFieldProps {
   value: string;
   onChange: (value: string) => void;
   autoComplete: string;
-  hint?: string;
+  error?: string | null;
+  /** Shows how strong a new master password is. Leave off when signing in. */
+  meter?: boolean;
+  placeholder?: string;
+  autoFocus?: boolean;
 }
 
-function strengthLabel(password: string): { label: string; width: string; color: string } {
-  if (password.length === 0) {
-    return { label: "Enter a passphrase", width: "0%", color: "bg-white/20" };
-  }
-  if (password.length < MASTER_PASSWORD_MIN) {
-    return { label: `At least ${MASTER_PASSWORD_MIN} characters`, width: "25%", color: "bg-rose-400" };
-  }
-  if (password.length < 16) {
-    return { label: "Fair — longer is stronger", width: "55%", color: "bg-amber-300" };
-  }
-  if (password.length < 20) {
-    return { label: "Good passphrase", width: "78%", color: "bg-accent-400" };
-  }
-  return { label: "Strong passphrase", width: "100%", color: "bg-accent-300" };
-}
+const LEVELS = [
+  { from: 0, label: `Use at least ${MASTER_PASSWORD_MIN} characters`, color: "rgb(var(--coral-400))" },
+  { from: MASTER_PASSWORD_MIN, label: "Fair. A longer phrase is stronger.", color: "rgb(var(--amber-300))" },
+  { from: 16, label: "Good", color: "rgb(var(--accent-300))" },
+  { from: 20, label: "Strong", color: "rgb(var(--accent-400))" },
+];
 
-export function PasswordField({ id, label, value, onChange, autoComplete, hint }: PasswordFieldProps) {
+export function PasswordField({ id, label, value, onChange, autoComplete, error, meter = false, placeholder, autoFocus }: PasswordFieldProps) {
   const [visible, setVisible] = useState(false);
-  const strength = strengthLabel(value);
+  const level = LEVELS.reduce((best, item, index) => (value.length >= item.from ? index : best), 0);
+  const look = LEVELS[level]!;
 
   return (
-    <label className="block" htmlFor={id}>
-      <span className="mb-2 block text-sm text-slate-300">{label}</span>
-      <div className="flex items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-3">
+    <div>
+      <label htmlFor={id} className="label">{label}</label>
+      <div data-invalid={Boolean(error)} className="field flex items-center gap-1 !py-0 !pr-1.5">
         <input
           id={id}
           type={visible ? "text" : "password"}
           value={value}
           autoComplete={autoComplete}
+          autoFocus={autoFocus}
+          spellCheck={false}
+          placeholder={placeholder}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error || meter ? `${id}-note` : undefined}
           onChange={(event) => onChange(event.target.value)}
-          className="w-full bg-transparent py-3 text-sm outline-none placeholder:text-slate-500"
-          placeholder="correct horse battery staple"
+          className={`min-w-0 flex-1 bg-transparent py-3 outline-none placeholder:text-faint ${visible && value ? "font-mono text-sm" : ""}`}
         />
-        <button
-          type="button"
-          onClick={() => setVisible((current) => !current)}
-          className="shrink-0 text-xs text-slate-400 hover:text-white"
-        >
-          {visible ? "Hide" : "Show"}
+        <button type="button" aria-pressed={visible} aria-label={visible ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`} onClick={() => setVisible((current) => !current)} className="icon-btn !h-9 !w-9">
+          <Icon name={visible ? "eyeOff" : "eye"} />
         </button>
       </div>
-      <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/10">
-        <div className={`h-full ${strength.color} transition-all duration-300`} style={{ width: strength.width }} />
-      </div>
-      <p className="mt-2 text-xs text-slate-400">{hint ?? strength.label}</p>
-    </label>
+      {meter && value ? (
+        <div className="mt-2.5 grid grid-cols-4 gap-1" aria-hidden="true">
+          {LEVELS.map((item, index) => (
+            <span key={item.from} className="h-1 rounded-full transition-colors duration-300" style={{ background: index <= level ? look.color : "rgb(var(--line) / 0.12)" }} />
+          ))}
+        </div>
+      ) : null}
+      {error ? (
+        <p id={`${id}-note`} className="mt-2 text-sm text-coral-300">{error}</p>
+      ) : meter ? (
+        <p id={`${id}-note`} className="mt-2 text-sm text-mute">{value ? look.label : "A phrase of four or more words works well."}</p>
+      ) : null}
+    </div>
   );
 }

@@ -13,4 +13,4 @@
 
 services:
   postgres:
-    ports: []
+    ports: !reset []

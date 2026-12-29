@@ -28,6 +28,19 @@ describe("env validation", () => {
     ).toThrow(/DATABASE_URL/);
   });
 
+  it.each([
+    "replace-with-a-long-random-value-before-phase-2",
+    "replace-with-node-crypto-randomBytes-48-base64url",
+  ])("rejects the template JWT secret %s in production", (placeholder) => {
+    const env = {
+      NODE_ENV: "production",
+      CORS_ORIGIN: "https://vault.example.com",
+      DATABASE_URL: "postgresql://vault:pass@db:5432/vault",
+    };
+    expect(() => loadConfig({ ...env, JWT_SECRET: placeholder })).toThrow(/JWT_SECRET must be replaced/);
+    expect(loadConfig({ ...env, JWT_SECRET }).NODE_ENV).toBe("production");
+  });
+
   it("rejects wildcard CORS in production", () => {
     expect(() =>
       loadConfig({

@@ -1,9 +1,10 @@
 import { Prisma } from "@prisma/client";
 import type { FastifyInstance } from "fastify";
-import { listCollectionsInWorkspace, createCollection, findCollectionForUser, listSecretMetaInWorkspace } from "../hierarchy/collections.js";
+import { listCollectionsInWorkspace, createCollection, deleteCollectionForUser, findCollectionForUser, listSecretMetaInWorkspace } from "../hierarchy/collections.js";
 import {
   createCollectionBodySchema,
   createWorkspaceBodySchema,
+  parseCollectionParams,
   parseWorkspaceParams,
 } from "../hierarchy/schemas.js";
 import { buildWorkspaceTree } from "../hierarchy/tree.js";
@@ -93,6 +94,20 @@ export async function hierarchyRoutes(app: FastifyInstance): Promise<void> {
       createdAt: collection.createdAt.toISOString(),
       updatedAt: collection.updatedAt.toISOString(),
     };
+  });
+
+  app.delete("/workspaces/:workspaceId/collections/:collectionId", async (request, reply) => {
+    if (!request.user) {
+      throw new HttpError(401, "Unauthorized");
+    }
+    const db = requireDb(app.db);
+    const params = parseCollectionParams(request.params);
+    const deleted = await deleteCollectionForUser(db, params.collectionId, request.user.id, params.workspaceId);
+    if (!deleted) {
+      throw new HttpError(404, "Collection not found");
+    }
+    reply.status(204);
+    return null;
   });
 
   app.get("/workspaces/:workspaceId/tree", async (request) => {

@@ -5,7 +5,7 @@ import type { PrismaClient } from "@prisma/client";
 import Fastify, { type FastifyError, type FastifyInstance } from "fastify";
 import type { AccessTokenClaims } from "./auth/jwt.js";
 import { loadConfig, type AppConfig } from "./config.js";
-import { checkDatabase, createPrismaClient } from "./db.js";
+import { createPrismaClient } from "./db.js";
 import { HttpError } from "./httpError.js";
 import { migrate } from "./migrate.js";
 import { registerV1Routes } from "./routes/v1.js";
@@ -14,7 +14,8 @@ export async function buildApp(overrides?: Partial<AppConfig>): Promise<FastifyI
   const config = { ...loadConfig(), ...overrides };
   const app = Fastify({
     logger: config.NODE_ENV !== "test",
-    trustProxy: true,
+    // A function, because Fastify treats a plain number as "trust nobody".
+    trustProxy: (_address: string, hop: number) => hop < config.TRUST_PROXY_HOPS,
     bodyLimit: 64 * 1024,
   });
 
@@ -60,7 +61,7 @@ export async function buildApp(overrides?: Partial<AppConfig>): Promise<FastifyI
   app.setErrorHandler((error: FastifyError, request, reply) => {
     request.log.error(error);
     if (error instanceof HttpError) {
-      return reply.status(error.statusCode).send({ error: error.message });
+      return reply.status(error.statusCode).send({ error: error.message, message: error.message });
     }
     const status = error.statusCode && error.statusCode >= 400 && error.statusCode < 600 ? error.statusCode : 500;
     reply.status(status).send({

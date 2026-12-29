@@ -1,87 +1,92 @@
 import type { ReactNode } from "react";
+import { useApp } from "../navigation/appContext";
+import { NAV } from "../navigation/types";
 import { BottomNav } from "./BottomNav";
-import type { Tab } from "../navigation/types";
+import { Brand } from "./Brand";
+import { Icon } from "./ui/Icon";
+import { LiquidGlass } from "./ui/LiquidGlass";
+import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
-interface AppShellProps {
-  active: Tab;
-  onChange: (tab: Tab) => void;
-  username: string;
-  onLock: () => void;
-  children: ReactNode;
-}
+const NAV_ROW = 48;
+const SEARCH_KEYS = typeof navigator !== "undefined" && /mac|iphone|ipad/i.test(navigator.userAgent) ? "⌘ K" : "Ctrl K";
 
-const desktopNav: Array<{ id: Tab; label: string }> = [
-  { id: "home", label: "Home" },
-  { id: "vault", label: "Vault" },
-  { id: "collections", label: "Collections" },
-  { id: "settings", label: "Settings" },
-];
+export function AppShell({ username, children }: { username: string; children: ReactNode }) {
+  const { route, navigate, openSearch, openAddSecret, lock } = useApp();
+  const activeIndex = NAV.findIndex((item) => item.page === route.page);
 
-export function AppShell({ active, onChange, username, onLock, children }: AppShellProps) {
   return (
-    <div className="relative min-h-dvh overflow-hidden">
-      <div className="pointer-events-none absolute -left-24 top-10 h-64 w-64 animate-pulseGlow rounded-full bg-accent-500/20 blur-3xl" />
-      <div className="pointer-events-none absolute -right-16 top-40 h-72 w-72 animate-pulseGlow rounded-full bg-indigo-500/20 blur-3xl" />
-
-      <div className="mx-auto flex min-h-dvh max-w-6xl gap-6 px-4 py-5 md:px-8 md:py-8">
-        <aside className="glass-panel hidden w-64 shrink-0 flex-col rounded-3xl p-5 md:flex">
+    <div className="relative flex h-dvh gap-4 p-3 md:p-4">
+      <aside className="isolate relative hidden w-60 shrink-0 flex-col rounded-panel p-3 md:flex">
+        <LiquidGlass radius={28} />
+        <div className="px-2 pb-4 pt-2">
           <Brand />
-          <div className="mt-8 flex flex-1 flex-col gap-2">
-            {desktopNav.map((item) => (
+        </div>
+        <WorkspaceSwitcher />
+        <nav aria-label="Main" className="relative mt-4 flex flex-col">
+          <span
+            aria-hidden="true"
+            className="row-active rim absolute inset-x-0 top-0 rounded-2xl transition-transform duration-500 [transition-timing-function:cubic-bezier(0.22,1.25,0.36,1)]"
+            style={{ height: NAV_ROW - 4, transform: `translateY(${activeIndex * NAV_ROW}px)` }}
+          />
+          {NAV.map((item) => {
+            const active = item.page === route.page;
+            return (
               <button
-                key={item.id}
+                key={item.page}
                 type="button"
-                onClick={() => onChange(item.id)}
-                className={`rounded-2xl px-4 py-3 text-left text-sm font-medium transition-all duration-300 ${
-                  active === item.id ? "bg-white/15 text-white" : "text-slate-400 hover:bg-white/5 hover:text-white"
-                }`}
+                aria-current={active ? "page" : undefined}
+                onClick={() => navigate({ page: item.page })}
+                style={{ height: NAV_ROW - 4, marginBottom: 4 }}
+                className={`relative flex items-center gap-3 rounded-2xl px-3.5 text-[15px] font-medium transition-colors ${active ? "text-fg" : "text-mute hover:text-fg"}`}
               >
+                <Icon name={item.icon} className="theme-icon h-5 w-5" />
                 {item.label}
               </button>
-            ))}
+            );
+          })}
+        </nav>
+        <div className="mt-auto flex items-center gap-3 rounded-2xl bg-black/25 p-2 pl-2.5">
+          <button type="button" title="Profile and appearance" onClick={() => navigate({ page: "settings" })} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left">
+            <span aria-hidden="true" className="rim grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent-400/20 text-sm font-semibold text-accent-200">
+              {username.slice(0, 1).toUpperCase()}
+            </span>
+            <span className="min-w-0 flex-1 truncate text-sm font-medium">{username}</span>
+          </button>
+          <button type="button" onClick={lock} className="btn btn-glass btn-sm" title="Lock the vault">
+            <Icon name="lock" className="h-4 w-4" />
+            Lock
+          </button>
+        </div>
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col gap-4">
+        <div className="flex shrink-0 items-center gap-2 md:gap-3">
+          <div className="min-w-0 flex-1 md:hidden">
+            <WorkspaceSwitcher />
           </div>
           <button
             type="button"
-            onClick={onLock}
-            className="mt-auto rounded-2xl border border-white/10 px-4 py-3 text-left text-sm text-slate-300 transition hover:bg-white/5"
+            onClick={openSearch}
+            aria-label="Search everything"
+            className="glass flex h-12 w-12 items-center justify-center gap-3 rounded-full text-[15px] text-mute transition-colors hover:text-fg md:w-auto md:flex-1 md:justify-start md:px-5"
           >
-            Lock · {username}
+            <Icon name="search" />
+            <span className="hidden min-w-0 truncate md:block">Search secrets, folders and pages</span>
+            <kbd className="kbd ml-auto hidden md:inline-flex">{SEARCH_KEYS}</kbd>
           </button>
-        </aside>
-
-        <div className="flex min-w-0 flex-1 flex-col">
-          <header className="mb-5 flex items-center justify-between md:hidden">
-            <Brand />
-            <button
-              type="button"
-              onClick={onLock}
-              className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[11px] uppercase tracking-wider text-slate-300"
-            >
-              Lock
-            </button>
-          </header>
-          <main className="safe-bottom animate-fade-up md:pb-0">{children}</main>
+          <button type="button" onClick={lock} aria-label="Lock the vault" className="glass grid h-12 w-12 place-items-center rounded-full text-mute md:hidden">
+            <Icon name="lock" />
+          </button>
+          <button type="button" onClick={() => openAddSecret(route.folderId)} className="btn btn-primary !hidden !h-12 md:!inline-flex">
+            <Icon name="plus" />
+            Add secret
+          </button>
         </div>
+        <main key={route.page} className="glide no-bar scroll flex min-h-0 flex-1 flex-col gap-5 rounded-panel pb-28 pt-2 md:pb-0">
+          {children}
+        </main>
       </div>
-
-      <BottomNav active={active} onChange={onChange} />
-    </div>
-  );
-}
-
-function Brand() {
-  return (
-    <div className="flex items-center gap-3">
-      <div className="grid h-10 w-10 place-items-center rounded-2xl bg-accent-400/20 text-accent-300">
-        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8">
-          <path d="M12 3l8 4.5v6.2c0 4.2-3.4 7.8-8 9.3-4.6-1.5-8-5.1-8-9.3V7.5L12 3z" />
-          <path d="M9.5 12.2l1.8 1.8 3.4-3.6" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </div>
-      <div>
-        <p className="font-display text-lg font-semibold leading-none">Vault</p>
-        <p className="mt-1 text-xs text-slate-400">Zero-knowledge secrets</p>
-      </div>
+      <BottomNav />
     </div>
   );
 }
