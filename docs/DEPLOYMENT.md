@@ -2,6 +2,8 @@
 
 Self-host Vault with **Docker**, **PostgreSQL**, **Nginx**, and **Let's Encrypt** TLS.
 
+Server already runs other apps behind a Cloudflare Tunnel? Use [deploy/README.md](../deploy/README.md) instead.
+
 ## Architecture
 
 ```

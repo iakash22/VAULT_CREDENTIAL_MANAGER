@@ -1,0 +1,90 @@
+# Vault behind a Cloudflare Tunnel, on a server that also runs other apps:
+#   visitor -> Cloudflare Tunnel -> nginx on the edge server -> Tailscale -> web:80 here (port 4402)
+# Start it with deploy/publish.sh. First setup: deploy/README.md
+name: vault
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+services:
+  # No published port: only the API can reach it.
+  postgres:
+    image: postgres:16-alpine
+    container_name: vault-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: vault
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the server's .env.production}
+      POSTGRES_DB: vault
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ../infra/db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      # Over TCP, because on the first start a temporary server answers on the socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U vault -d vault"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    logging: *logging
+
+  api:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    image: vault-api:production
+    container_name: vault-api
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      CORS_ORIGIN: https://${VAULT_DOMAIN:?Set VAULT_DOMAIN in the server's .env.production}
+      DATABASE_URL: postgresql://vault:${POSTGRES_PASSWORD}@postgres:5432/vault
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in the server's .env.production}
+      # nginx in the web container is the one proxy in front of the API.
+      TRUST_PROXY_HOPS: 1
+      SINGLE_USER_MODE: ${SINGLE_USER_MODE:-true}
+      SESSION_MAX_HOURS: ${SESSION_MAX_HOURS:-12}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      # /ready also checks the database.
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3001/api/v1/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    logging: *logging
+
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+      args:
+        VITE_API_BASE_URL: ""
+        VITE_IDLE_LOCK_MINUTES: ${VITE_IDLE_LOCK_MINUTES:-15}
+        VITE_SUPPORT_EMAIL: ${VITE_SUPPORT_EMAIL:-}
+        VITE_SUPPORT_URL: ${VITE_SUPPORT_URL:-}
+    image: vault-web:production
+    container_name: vault-web
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      # Docker opens its ports past ufw, so this must be the Tailscale address, never 0.0.0.0.
+      - "${VAULT_BIND:?Set VAULT_BIND in the server's .env.production}:4402:80"
+    volumes:
+      - ./nginx:/etc/nginx/conf.d:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/api/v1/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    mem_limit: 256m
+    logging: *logging
+
+volumes:
+  postgres_data:
