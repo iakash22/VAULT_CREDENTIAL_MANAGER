@@ -1,0 +1,17 @@
+{
+  "name": "Vault",
+  "short_name": "Vault",
+  "description": "Self-hosted zero-knowledge secrets manager",
+  "id": "/",
+  "start_url": "/unlock",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#090b0c",
+  "theme_color": "#090b0c",
+  "icons": [
+    { "src": "/app-icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

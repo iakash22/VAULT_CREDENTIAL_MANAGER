@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="2 2.25 28 28">
+  <style>
+    .a { stop-color: #b4f5dc }
+    .b { stop-color: #55e0ad }
+    .c { stop-color: #27a87f }
+    @media (prefers-color-scheme: light) {
+      .a { stop-color: #2fc795 }
+      .b { stop-color: #13976e }
+      .c { stop-color: #0a614a }
+    }
+  </style>
+  <defs>
+    <linearGradient id="g" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop class="a" />
+      <stop class="b" offset="0.45" />
+      <stop class="c" offset="1" />
+    </linearGradient>
+  </defs>
+  <path fill="url(#g)" fill-rule="evenodd" d="M16 2.5c5 5.2 11 10.4 11 16.7A10.8 10.8 0 0 1 16 30 10.8 10.8 0 0 1 5 19.2C5 12.9 11 7.7 16 2.5zM16 13.6a3.7 3.7 0 0 0-1.9 6.9l-.9 4.9h5.6l-.9-4.9a3.7 3.7 0 0 0-1.9-6.9z" />
+</svg>

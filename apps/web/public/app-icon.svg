@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#1b2a26" />
+      <stop offset="1" stop-color="#090d0c" />
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.56" r="0.46">
+      <stop stop-color="#55e0ad" stop-opacity="0.38" />
+      <stop offset="1" stop-color="#55e0ad" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="drop" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop stop-color="#f7c9b2" />
+      <stop offset="0.4" stop-color="#b4f5dc" />
+      <stop offset="1" stop-color="#3fae87" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#tile)" />
+  <rect width="512" height="512" rx="116" fill="url(#glow)" />
+  <g transform="translate(256 256) scale(11.2) translate(-16 -16.25)">
+    <path fill="url(#drop)" d="M16 2.5c5 5.2 11 10.4 11 16.7A10.8 10.8 0 0 1 16 30 10.8 10.8 0 0 1 5 19.2C5 12.9 11 7.7 16 2.5z" />
+    <path fill="#0a100e" d="M16 13.6a3.7 3.7 0 0 0-1.9 6.9l-.9 4.9h5.6l-.9-4.9a3.7 3.7 0 0 0-1.9-6.9z" />
+    <path fill="none" stroke="#fff" stroke-opacity="0.55" stroke-width="0.9" stroke-linecap="round" d="M8.6 17.4c.5-2.7 2.1-5.1 4-7.3" />
+  </g>
+</svg>

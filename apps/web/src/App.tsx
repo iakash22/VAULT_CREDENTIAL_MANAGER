@@ -11,6 +11,7 @@ import { ConfirmProvider } from "./components/ui/ConfirmDialog";
 import { LiquidBackdrop } from "./components/ui/LiquidBackdrop";
 import { LibraryProvider } from "./lib/LibraryProvider";
 import { useLibrary } from "./lib/libraryContext";
+import { finishSplash } from "./lib/splash";
 import { AppContext, type AppActions } from "./navigation/appContext";
 import { useAppearance } from "./theme/appearanceContext";
 import { CREATE, goTo, UNLOCK, usePath } from "./navigation/path";
@@ -34,6 +35,8 @@ export function App() {
   const [trail] = useState(createRouteTrail);
 
   const inVault = path === UNLOCK || path === CREATE;
+
+  useEffect(finishSplash, []);
 
   // Locking forgets which secrets were open.
   useEffect(() => {

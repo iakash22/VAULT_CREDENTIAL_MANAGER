@@ -131,9 +131,19 @@ export function loadAppearance(): Appearance {
   };
 }
 
+/** What public/boot.js needs to colour the splash screen before the app has loaded. */
+const SPLASH_KEY = "vault.splash";
+const SPLASH_VARIABLES = ["--iri-1", "--accent-200", "--accent-500", "--accent-glow"];
+
+function splashColors(appearance: Appearance, mode: Mode): Record<string, string> {
+  return Object.fromEntries(Object.entries(cssVariables(appearance, mode)).filter(([name]) => SPLASH_VARIABLES.includes(name)));
+}
+
 export function saveAppearance(appearance: Appearance): void {
+  const splash = { mode: appearance.mode, dark: splashColors(appearance, "dark"), light: splashColors(appearance, "light") };
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(appearance));
+    localStorage.setItem(SPLASH_KEY, JSON.stringify(splash));
   } catch {
     // Private windows can refuse storage. The look still applies until the page closes.
   }
