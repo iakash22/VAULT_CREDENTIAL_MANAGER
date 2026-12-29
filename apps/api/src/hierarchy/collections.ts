@@ -1,5 +1,5 @@
 import type { SecretType } from "@vault/types";
-import type { PrismaClient } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
 
 export interface CollectionRecord {
   id: string;
@@ -43,7 +43,7 @@ function mapCollection(row: {
 }
 
 export async function findCollectionForUser(
-  db: PrismaClient,
+  db: Prisma.TransactionClient,
   collectionId: string,
   userId: string,
   workspaceId: string,
@@ -74,25 +74,28 @@ export async function createCollection(
   return mapCollection(row);
 }
 
+/** Deletes a folder, its subfolders and every secret in them. If any step fails, nothing is deleted. */
 export async function deleteCollectionForUser(
   db: PrismaClient,
   collectionId: string,
   userId: string,
   workspaceId: string,
 ): Promise<boolean> {
-  const target = await findCollectionForUser(db, collectionId, userId, workspaceId);
-  if (!target) {
-    return false;
-  }
-  const all = await listCollectionsInWorkspace(db, workspaceId, userId);
-  const ids = descendantIds(all, collectionId);
-  await db.secret.deleteMany({
-    where: { userId, workspaceId, collectionId: { in: ids } },
+  return db.$transaction(async (tx) => {
+    const target = await findCollectionForUser(tx, collectionId, userId, workspaceId);
+    if (!target) {
+      return false;
+    }
+    const all = await listCollectionsInWorkspace(tx, workspaceId, userId);
+    const ids = descendantIds(all, collectionId);
+    await tx.secret.deleteMany({
+      where: { userId, workspaceId, collectionId: { in: ids } },
+    });
+    const removed = await tx.collection.deleteMany({
+      where: { id: collectionId, userId, workspaceId },
+    });
+    return removed.count > 0;
   });
-  const removed = await db.collection.deleteMany({
-    where: { id: collectionId, userId, workspaceId },
-  });
-  return removed.count > 0;
 }
 
 function descendantIds(collections: CollectionRecord[], rootId: string): string[] {
@@ -119,7 +122,7 @@ function descendantIds(collections: CollectionRecord[], rootId: string): string[
 }
 
 export async function listCollectionsInWorkspace(
-  db: PrismaClient,
+  db: Prisma.TransactionClient,
   workspaceId: string,
   userId: string,
 ): Promise<CollectionRecord[]> {

@@ -1,8 +1,8 @@
 import type { PrismaClient } from "@prisma/client";
 
 /**
- * Idempotent schema bootstrap for local/dev startup.
- * Production should prefer `npm run db:migrate` (Prisma migrate deploy).
+ * Creates and upgrades the schema on every API start, in development and production.
+ * Safe to run on a database that `npm run db:migrate` manages, before or after it.
  */
 export async function migrate(db: PrismaClient): Promise<void> {
   await db.$executeRawUnsafe(`CREATE EXTENSION IF NOT EXISTS "pgcrypto";`);

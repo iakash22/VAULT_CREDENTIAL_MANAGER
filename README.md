@@ -8,8 +8,11 @@ Phase 10 adds Docker deployment (Postgres, API, Web, Nginx, Let's Encrypt). See
 
 ```powershell
 npm run db:generate -w @vault/api   # after schema changes
-npm run db:migrate -w @vault/api    # production migrations
+npm run db:migrate -w @vault/api    # only for databases already managed by Prisma migrations
 ```
+
+The API creates and upgrades its own tables every time it starts, so a normal install never needs
+`db:migrate`. A schema change must go in both `apps/api/src/migrate.ts` and `apps/api/prisma/migrations`.
 
 ## Requirements
 

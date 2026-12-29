@@ -4,6 +4,7 @@ import { useAuth } from "../auth/useAuth";
 import { Icon, TypeMark } from "../components/ui/Icon";
 import { RowsSkeleton, Skeleton } from "../components/ui/Skeleton";
 import { EmptyState, ErrorNote, PageTitle, Surface } from "../components/ui/Surface";
+import { expiryStatus } from "../lib/format";
 import { useLibrary } from "../lib/libraryContext";
 import { sshCommand } from "../lib/secretFields";
 import { getSecret } from "../lib/secretsApi";
@@ -84,7 +85,7 @@ function KeyCard({ secret }: { secret: SecretSummary }) {
     };
   }, [facts, secret.id, token, vaultKey]);
 
-  const expired = facts?.expiresOn ? new Date(facts.expiresOn) < new Date() : false;
+  const expiry = facts ? expiryStatus(facts.expiresOn) : null;
 
   return (
     <li className="min-w-0">
@@ -93,8 +94,8 @@ function KeyCard({ secret }: { secret: SecretSummary }) {
           <TypeMark type="ssh" />
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-lg font-semibold tracking-tight">{secret.title}</h2>
-            <p className={`truncate text-[13px] ${expired ? "text-coral-300" : "text-faint"}`}>
-              {facts?.expiresOn ? `${expired ? "Expired" : "Expires"} ${new Date(facts.expiresOn).toLocaleDateString(undefined, { dateStyle: "medium" })}` : (facts?.algorithm ?? "SSH key")}
+            <p className={`truncate text-[13px] ${expiry?.expired ? "text-coral-300" : "text-faint"}`}>
+              {expiry?.label ?? facts?.algorithm ?? "SSH key"}
             </p>
           </div>
           <button type="button" onClick={() => navigate({ page: "secrets", secretId: secret.id })} className="btn btn-glass btn-sm">Open</button>

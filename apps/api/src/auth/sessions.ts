@@ -25,7 +25,7 @@ async function issue(sessionId: string, expiresAt: Date, user: SessionUser, limi
     throw new HttpError(401, "Unauthorized");
   }
   const token = await signAccessToken({ ...user, sessionId }, limits.JWT_SECRET, expiresIn);
-  return { token, expiresIn, user: { id: user.id, username: user.username } };
+  return { token, expiresIn, sessionExpiresIn: left, user: { id: user.id, username: user.username } };
 }
 
 export async function startSession(db: PrismaClient, user: SessionUser, limits: SessionLimits) {

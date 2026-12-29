@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { useAuth } from "../auth/useAuth";
 import { useToast } from "../components/ui/Toast";
-import { clearCopiedSecret, copyWithAutoClear } from "./clipboard";
+import { clearCopiedSecret, copyWithAutoClear, wipeClipboard } from "./clipboard";
 import { documentFile } from "./documentFile";
 import { primaryField } from "./secretFields";
 import { getSecret } from "./secretsApi";
@@ -17,7 +17,13 @@ export function useSecretCopy() {
   const copyValue = useCallback(
     async (label: string, value: string) => {
       try {
-        await copyWithAutoClear(value, CLIPBOARD_CLEAR_MS);
+        await copyWithAutoClear(value, CLIPBOARD_CLEAR_MS, () =>
+          pushToast("A value you copied may still be on your clipboard.", "info", {
+            key: "clipboard",
+            durationMs: 20_000,
+            action: { label: "Clear clipboard", run: wipeClipboard },
+          }),
+        );
         pushToast(`${label} copied. Clears in ${Math.round(CLIPBOARD_CLEAR_MS / 1000)}s.`, "success", {
           key: "clipboard",
           durationMs: CLIPBOARD_CLEAR_MS,

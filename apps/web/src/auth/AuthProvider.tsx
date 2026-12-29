@@ -1,19 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { SESSION_ENDED } from "../lib/api";
-import { endSession, refreshSession as refreshSessionApi } from "../lib/authApi";
+import { endSession, refreshSession } from "../lib/authApi";
 import { clearCopiedSecret } from "../lib/clipboard";
-import { IDLE_LOCK_MINUTES, JWT_REFRESH_BEFORE_SEC } from "../lib/securityConfig";
+import { IDLE_LOCK_MINUTES } from "../lib/securityConfig";
 import { AuthContext, type Session } from "./authContext";
+import { tokenTimes } from "./tokenTimes";
 
 const IDLE_LOCK_MS = IDLE_LOCK_MINUTES * 60_000;
+const REFRESH_RETRY_MS = 10_000;
 const ACTIVITY_EVENTS = ["mousemove", "mousedown", "keydown", "touchstart", "scroll"] as const;
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSessionState] = useState<Session | null>(null);
   const lastActivityRef = useRef(Date.now());
-  const refreshInFlightRef = useRef(false);
   const tokenRef = useRef<string | null>(null);
-  const finalTokenRef = useRef(false);
 
   const lock = useCallback(() => {
     if (tokenRef.current) {
@@ -28,26 +28,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const setSession = useCallback((next: Session) => {
     lastActivityRef.current = Date.now();
     tokenRef.current = next.token;
-    finalTokenRef.current = false;
     setSessionState(next);
-  }, []);
-
-  const refreshSession = useCallback((token: string, expiresInSec: number) => {
-    if (!tokenRef.current) {
-      return; // Locked while the refresh was on its way.
-    }
-    tokenRef.current = token;
-    // Near the session's time limit the server hands out shorter tokens. Asking again won't extend them.
-    finalTokenRef.current = expiresInSec <= JWT_REFRESH_BEFORE_SEC;
-    setSessionState((current) =>
-      current
-        ? {
-            ...current,
-            token,
-            expiresAt: Date.now() + expiresInSec * 1000,
-          }
-        : null,
-    );
   }, []);
 
   // The session was cancelled, here or from another device
@@ -74,32 +55,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Silent JWT refresh before expiry
   useEffect(() => {
-    if (!session) {
+    if (!session || session.refreshAt === null) {
       return undefined;
     }
 
-    const tick = async () => {
-      const remainingSec = (session.expiresAt - Date.now()) / 1000;
-      if (remainingSec > JWT_REFRESH_BEFORE_SEC || refreshInFlightRef.current || finalTokenRef.current) {
-        return;
-      }
-      refreshInFlightRef.current = true;
+    let timer = 0;
+    let stopped = false;
+    const refresh = async () => {
       try {
-        const refreshed = await refreshSessionApi(session.token);
-        refreshSession(refreshed.token, refreshed.expiresIn);
+        const next = tokenTimes(await refreshSession(session.token));
+        // Skipped if the vault was locked while the refresh was on its way.
+        if (tokenRef.current === session.token) {
+          tokenRef.current = next.token;
+          setSessionState((current) => (current ? { ...current, ...next } : null));
+        }
       } catch {
-        lock();
-      } finally {
-        refreshInFlightRef.current = false;
+        // A rejected session locks through SESSION_ENDED. For anything else, such as a dropped
+        // connection, keep trying until the token runs out.
+        if (!stopped) {
+          timer = window.setTimeout(() => void refresh(), REFRESH_RETRY_MS);
+        }
       }
     };
 
-    const interval = window.setInterval(() => {
-      void tick();
-    }, 30_000);
-    void tick();
-    return () => window.clearInterval(interval);
-  }, [lock, refreshSession, session]);
+    timer = window.setTimeout(() => void refresh(), Math.max(session.refreshAt - Date.now(), 0));
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
+  }, [session]);
 
   // Idle auto-lock
   useEffect(() => {
@@ -144,8 +128,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [lock, session]);
 
   const value = useMemo(
-    () => ({ session, setSession, refreshSession, lock }),
-    [lock, refreshSession, session, setSession],
+    () => ({ session, setSession, lock }),
+    [lock, session, setSession],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

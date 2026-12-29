@@ -5,6 +5,7 @@ import {
   classifySshKey,
   normalizeKeyText,
   readKeyFile,
+  repeatsKeyKind,
   SSH_KEY_FILE_ACCEPT,
   SSH_KEY_FILE_LABELS,
   type SshKeyKind,
@@ -20,6 +21,7 @@ interface KeyMaterialFieldProps {
 }
 
 const READ_VISIBLE_MS = 520;
+const ONE_OF_EACH = "Drop one private key and one public key.";
 
 export function KeyMaterialField({ id, label, value, expected, onChange, onMaterials }: KeyMaterialFieldProps) {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -40,7 +42,7 @@ export function KeyMaterialField({ id, label, value, expected, onChange, onMater
       return;
     }
     if (files.length > 2) {
-      setError("Drop one private key and one public key.");
+      setError(ONE_OF_EACH);
       return;
     }
     const generation = readGeneration.current + 1;
@@ -52,6 +54,9 @@ export function KeyMaterialField({ id, label, value, expected, onChange, onMater
       for (const file of files) {
         const text = await readKeyFile(file);
         materials.push({ kind: classifySshKey(text), text });
+      }
+      if (repeatsKeyKind(materials.map(({ kind }) => kind), expected)) {
+        throw new Error(ONE_OF_EACH);
       }
       const kept = files.filter((file, index) => {
         const kind = materials[index]?.kind;

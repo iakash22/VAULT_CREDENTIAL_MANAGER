@@ -22,7 +22,10 @@ export interface AuthUser {
 
 export interface AuthSessionResponse {
   token: string;
+  /** Seconds until this token runs out. */
   expiresIn: number;
+  /** Seconds until the whole session ends. No refresh goes past this. */
+  sessionExpiresIn: number;
   user: AuthUser;
 }
 

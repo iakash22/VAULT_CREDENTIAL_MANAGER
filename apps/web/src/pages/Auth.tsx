@@ -1,6 +1,7 @@
 import { deriveMasterKeySet, encodeAuthVerifier } from "@vault/crypto";
 import { validateMasterPassword, validateUsername, type AuthSessionResponse } from "@vault/types";
 import { useState, type FormEvent } from "react";
+import { tokenTimes } from "../auth/tokenTimes";
 import { useAuth } from "../auth/useAuth";
 import { Brand } from "../components/Brand";
 import { PasswordField } from "../components/PasswordField";
@@ -17,15 +18,13 @@ import { createWrappedVaultKey, unlockVaultKey } from "../lib/vaultCrypto";
 type Mode = "login" | "register";
 type Errors = { username?: string | null; password?: string | null; confirm?: string | null };
 
-function failureMessage(error: unknown, mode: Mode): string {
+function failureMessage(error: unknown): string {
   if (!(error instanceof ApiError)) {
     return error instanceof TypeError ? "Can't reach the server. Check that it is running, then try again." : error instanceof Error ? error.message : "Something went wrong. Try again.";
   }
   switch (error.status) {
     case 401:
       return "That username and master password don't match.";
-    case 409:
-      return mode === "register" ? "This vault already has an owner. Unlock it instead." : error.message;
     case 423:
       return "Too many wrong attempts, so this account is locked for a while. Try again later.";
     case 429:
@@ -80,8 +79,7 @@ export function AuthPage({ mode }: { mode: Mode }) {
 
   function open(response: AuthSessionResponse, encryptionKey: Uint8Array, vaultKey: Uint8Array) {
     setSession({
-      token: response.token,
-      expiresAt: Date.now() + response.expiresIn * 1000,
+      ...tokenTimes(response),
       user: response.user,
       encryptionKey,
       vaultKey,
@@ -105,7 +103,7 @@ export function AuthPage({ mode }: { mode: Mode }) {
     try {
       await (registering ? register() : login());
     } catch (cause) {
-      setFailure(failureMessage(cause, mode));
+      setFailure(failureMessage(cause));
       setStep(null);
     }
   }

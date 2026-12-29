@@ -50,7 +50,7 @@ export function Dialog({ labelledBy, label, describedBy, role = "dialog", onClos
     const items = Array.from(panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((item) => item.offsetParent !== null);
     const first = items[0];
     const last = items[items.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
+    if (event.shiftKey && (document.activeElement === first || document.activeElement === panelRef.current)) {
       event.preventDefault();
       last?.focus();
     } else if (!event.shiftKey && document.activeElement === last) {
@@ -72,13 +72,15 @@ export function Dialog({ labelledBy, label, describedBy, role = "dialog", onClos
     >
       <div
         ref={panelRef}
+        // Clicking an empty part of the dialog keeps the keyboard inside it.
+        tabIndex={-1}
         role={role}
         aria-modal="true"
         aria-label={label}
         aria-labelledby={labelledBy}
         aria-describedby={describedBy}
         onKeyDown={trapTab}
-        className={`glass glass-float flex w-full flex-col overflow-hidden ${
+        className={`glass glass-float flex w-full flex-col overflow-hidden outline-none ${
           align === "top" ? "pop max-h-[70dvh] rounded-panel" : "sheet max-h-[92dvh] rounded-t-panel sm:rounded-panel"
         } ${className}`}
       >

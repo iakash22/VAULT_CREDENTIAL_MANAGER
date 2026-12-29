@@ -1,9 +1,8 @@
 import { createContext } from "react";
 import type { AuthUser } from "@vault/types";
+import type { TokenTimes } from "./tokenTimes";
 
-export interface Session {
-  token: string;
-  expiresAt: number;
+export interface Session extends TokenTimes {
   user: AuthUser;
   /** Master-derived key used only to wrap/unwrap the vault key. RAM only. */
   encryptionKey: Uint8Array;
@@ -14,8 +13,6 @@ export interface Session {
 export interface AuthContextValue {
   session: Session | null;
   setSession: (session: Session) => void;
-  /** Update JWT after a silent refresh without dropping keys. */
-  refreshSession: (token: string, expiresInSec: number) => void;
   lock: () => void;
 }
 

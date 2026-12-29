@@ -79,7 +79,7 @@ function Secrets() {
         items={[
           <><B>Copy without looking.</B> Use the copy button on any row. The value never appears on screen.</>,
           <><B>Reveal.</B> Open the secret and select the eye. The value hides again after 30 seconds.</>,
-          <><B>Clipboard.</B> Vault clears what it copied after {plural(Math.round(CLIPBOARD_CLEAR_MS / 1000), "second")}, or as soon as you lock. Keep the tab open until then.</>,
+          <><B>Clipboard.</B> Vault clears what it copied after {plural(Math.round(CLIPBOARD_CLEAR_MS / 1000), "second")}, or as soon as you lock. Keep the tab open until then. If you come back to it more than a minute late, Vault asks first, because you may have copied something else.</>,
         ]}
       />
 
@@ -149,7 +149,7 @@ function SshKeys() {
       <P>The SSH keys page shows a ready-made command for each key, such as <Mono>ssh -p 2222 deploy@203.0.113.10</Mono>. Copy it and run it in your terminal. Vault doesn’t open the connection itself, so your terminal still needs access to the private key.</P>
 
       <H2 id="fingerprint">Check a fingerprint</H2>
-      <P>If you saved the public key, its card shows a fingerprint worked out on your device. Compare it with your key file:</P>
+      <P>If you saved the public key in the one-line OpenSSH format, as in a .pub file, its card shows a fingerprint worked out on your device. Compare it with your key file:</P>
       <Code>ssh-keygen -lf ./my-server-key.pub</Code>
 
       <H2 id="expiry">Expiry</H2>

@@ -1,8 +1,10 @@
 import { deriveMasterKeySet, encodeAuthVerifier, encryptJson, generateVaultKey, wrapKey } from "@vault/crypto";
+import type { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "./app.js";
 import { signAccessToken } from "./auth/jwt.js";
 import { deleteUserByUsername } from "./auth/users.js";
+import { deleteCollectionForUser } from "./hierarchy/collections.js";
 
 const SECRET = "test-jwt-secret-do-not-use-in-prod-32";
 const KDF = { memoryKiB: 16, iterations: 1, parallelism: 1, hashLength: 32 } as const;
@@ -13,7 +15,7 @@ const databaseUrl = process.env.DATABASE_URL;
   let app: Awaited<ReturnType<typeof buildApp>>;
   let signUp: { username: string; authVerifier: string; kdf: unknown; wrappedKey: Awaited<ReturnType<typeof wrapKey>> };
 
-  const call = (method: "GET" | "POST" | "PUT", path: string, token?: string, payload?: object) =>
+  const call = (method: "GET" | "POST" | "PUT" | "DELETE", path: string, token?: string, payload?: object) =>
     app.inject({ method, url: `/api/v1${path}`, payload, headers: token ? { authorization: `Bearer ${token}` } : {} });
   const signIn = async () => {
     const response = await call("POST", "/auth/login", undefined, { username, authVerifier: signUp.authVerifier });
@@ -61,6 +63,52 @@ const databaseUrl = process.env.DATABASE_URL;
     expect(codes.sort()).toEqual([201, 409, 409]);
   });
 
+  it("lets only one of several sign-ups own a single-user vault", async () => {
+    const single = await buildApp({ NODE_ENV: "test", DATABASE_URL: databaseUrl, JWT_SECRET: SECRET, SINGLE_USER_MODE: true });
+    const names = ["x", "y", "z"].map((suffix) => `${username}-${suffix}`);
+    try {
+      await app.db?.user.deleteMany({ where: { username } });
+      const hadOwner = ((await app.db?.user.count()) ?? 0) > 0;
+      const replies = await Promise.all(
+        names.map((name) => single.inject({ method: "POST", url: "/api/v1/auth/register", payload: { ...signUp, username: name } })),
+      );
+      expect(replies.map((reply) => reply.statusCode).sort()).toEqual([hadOwner ? 409 : 201, 409, 409]);
+      expect(replies.find((reply) => reply.statusCode === 409)?.json().error).toMatch(/already has an owner/);
+    } finally {
+      await app.db?.user.deleteMany({ where: { username: { in: names } } });
+      await single.close();
+      await call("POST", "/auth/register", undefined, signUp);
+    }
+  });
+
+  it("keeps the secrets when a folder can't be deleted", async () => {
+    const { token, user } = await signIn();
+    const workspace = (await call("POST", "/workspaces", token, { name: "Atomic" })).json().id as string;
+    const folder = (await call("POST", `/workspaces/${workspace}/collections`, token, { name: "Folder" })).json().id as string;
+    const secret = await call("POST", `/workspaces/${workspace}/secrets`, token, {
+      title: "Inside",
+      secretType: "document",
+      collectionId: folder,
+      encryptedPayload: await encryptJson({ type: "document" }, generateVaultKey(), "secret-password-v1"),
+    });
+    expect(secret.statusCode).toBe(201);
+    const failing = app.db?.$extends({
+      query: {
+        collection: {
+          deleteMany: async () => {
+            throw new Error("connection lost");
+          },
+        },
+      },
+    });
+    await expect(deleteCollectionForUser(failing as unknown as PrismaClient, folder, user.id, workspace)).rejects.toThrow("connection lost");
+    expect((await call("GET", `/secrets/${secret.json().id}`, token)).statusCode).toBe(200);
+
+    expect((await call("DELETE", `/workspaces/${workspace}/collections/${folder}`, token)).statusCode).toBe(204);
+    expect((await call("GET", `/secrets/${secret.json().id}`, token)).statusCode).toBe(404);
+    await app.db?.workspace.delete({ where: { id: workspace } });
+  });
+
   it("cancels only the session that logs out", async () => {
     const [phone, laptop] = [await signIn(), await signIn()];
     expect((await call("POST", "/auth/logout", phone.token)).statusCode).toBe(204);
@@ -95,7 +143,10 @@ const databaseUrl = process.env.DATABASE_URL;
   it("never renews a session past its time limit", async () => {
     const { token, user } = await signIn();
     await app.db?.session.updateMany({ where: { userId: user.id }, data: { expiresAt: new Date(Date.now() + 60_000) } });
-    expect((await call("POST", "/auth/refresh", token)).json().expiresIn).toBeLessThanOrEqual(60);
+    const last = (await call("POST", "/auth/refresh", token)).json();
+    expect(last.expiresIn).toBeLessThanOrEqual(60);
+    // Equal means "this token is the last one", which tells the browser to stop refreshing.
+    expect(last.sessionExpiresIn).toBe(last.expiresIn);
     await app.db?.session.updateMany({ where: { userId: user.id }, data: { expiresAt: new Date(Date.now() - 1000) } });
     expect((await call("POST", "/auth/refresh", token)).statusCode).toBe(401);
   });

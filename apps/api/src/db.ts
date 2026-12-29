@@ -11,6 +11,8 @@ export function createPrismaClient(databaseUrl: string): PrismaClient {
 
   return new PrismaClient({
     datasources: { db: { url: databaseUrl } },
+    // The 2-second default is too short when the first requests after a start arrive together.
+    transactionOptions: { maxWait: 15_000, timeout: 15_000 },
   });
 }
 

@@ -2,6 +2,7 @@ import { SECRET_TYPES, SECRET_TYPE_LABELS, type SecretType } from "@vault/types"
 import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { SshKeyKind } from "../lib/sshKeyMaterial";
 import { useLibrary } from "../lib/libraryContext";
+import { mergeTags } from "../lib/tags";
 import { useApp } from "../navigation/appContext";
 import { discardDraftConfirm } from "../navigation/sensitiveActions";
 import { FileField } from "./FileField";
@@ -28,6 +29,7 @@ export function AddSecretDialog({ initialFolderId, onClose }: { initialFolderId?
   const [type, setType] = useState<SecretType>("password");
   const [title, setTitle] = useState("");
   const [tags, setTags] = useState<string[]>([]);
+  const [tagText, setTagText] = useState("");
   const [folderId, setFolderId] = useState(folders.some((folder) => folder.id === initialFolderId) ? (initialFolderId ?? "") : "");
   const [draft, setDraft] = useState<Draft>({});
   const [showExtra, setShowExtra] = useState(false);
@@ -44,7 +46,7 @@ export function AddSecretDialog({ initialFolderId, onClose }: { initialFolderId?
     if (busy) {
       return;
     }
-    const dirty = title.trim() || tags.length > 0 || Object.values(draft).some((value) => value.trim());
+    const dirty = title.trim() || tags.length > 0 || tagText.trim() || Object.values(draft).some((value) => value.trim());
     if (!dirty || (await confirm(discardDraftConfirm))) {
       onClose();
     }
@@ -79,7 +81,7 @@ export function AddSecretDialog({ initialFolderId, onClose }: { initialFolderId?
     }
     setBusy(true);
     try {
-      const id = await addSecret({ title: title.trim(), tags, secretType: type, folderId: folderId || null, payload });
+      const id = await addSecret({ title: title.trim(), tags: mergeTags(tags, tagText), secretType: type, folderId: folderId || null, payload });
       onClose();
       navigate({ page: "secrets", secretId: id });
       pushToast(`${title.trim()} is sealed in your vault.`, "success");
@@ -203,7 +205,7 @@ export function AddSecretDialog({ initialFolderId, onClose }: { initialFolderId?
               onChange={setFolderId}
               options={[{ value: "", label: "No folder" }, ...folders.map((folder) => ({ value: folder.id, label: folder.path.join(" / ") }))]}
             />
-            <TagField tags={tags} known={Array.from(new Set(secrets.flatMap((secret) => secret.tags))).sort()} onChange={setTags} />
+            <TagField tags={tags} known={Array.from(new Set(secrets.flatMap((secret) => secret.tags))).sort()} onChange={setTags} text={tagText} onTextChange={setTagText} />
             <p className="text-sm leading-6 text-faint">The name and tags stay readable on the server so search works. Everything else is encrypted.</p>
           </div>
           {error ? <ErrorNote message={error} /> : null}

@@ -12,6 +12,7 @@ import { useLibrary } from "./lib/libraryContext";
 import { AppContext, type AppActions } from "./navigation/appContext";
 import { useAppearance } from "./theme/appearanceContext";
 import { CREATE, goTo, UNLOCK, usePath } from "./navigation/path";
+import { createRouteTrail, type RouteTrail } from "./navigation/routeTrail";
 import { useRoute } from "./navigation/useRoute";
 import { AuthPage } from "./pages/Auth";
 import { FoldersPage } from "./pages/Folders";
@@ -28,8 +29,16 @@ export function App() {
   const { session, lock } = useAuth();
   const { liquid } = useAppearance();
   const [pulse, setPulse] = useState("start");
+  const [trail] = useState(createRouteTrail);
 
   const inVault = path === UNLOCK || path === CREATE;
+
+  // Locking forgets which secrets were open.
+  useEffect(() => {
+    if (!session) {
+      trail.clear();
+    }
+  }, [session, trail]);
 
   useEffect(() => {
     if (session && path === CREATE) {
@@ -46,7 +55,7 @@ export function App() {
         // Inside the unlocked vault, so locking also removes any open confirmation.
         <ConfirmProvider>
           <LibraryProvider session={session}>
-            <Vault session={session} lock={lock} onMove={setPulse} />
+            <Vault session={session} lock={lock} trail={trail} onMove={setPulse} />
           </LibraryProvider>
         </ConfirmProvider>
       ) : (
@@ -58,8 +67,15 @@ export function App() {
 
 type Overlay = { kind: "search" } | { kind: "add"; folderId?: string } | { kind: "workspace" };
 
-function Vault({ session, lock, onMove }: { session: Session; lock: () => void; onMove: (page: string) => void }) {
-  const { route, navigate } = useRoute();
+interface VaultProps {
+  session: Session;
+  lock: () => void;
+  trail: RouteTrail;
+  onMove: (page: string) => void;
+}
+
+function Vault({ session, lock, trail, onMove }: VaultProps) {
+  const { route, navigate } = useRoute(trail);
   const { workspaces, loading, error, addWorkspace } = useLibrary();
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const close = useCallback(() => setOverlay(null), []);
@@ -69,13 +85,15 @@ function Vault({ session, lock, onMove }: { session: Session; lock: () => void; 
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      // Opening something over a dialog would throw away what was typed in it.
+      const dialogOpen = document.querySelector('[aria-modal="true"]') !== null;
       if (event.key.toLowerCase() === "k" && (event.ctrlKey || event.metaKey)) {
         event.preventDefault();
-        setOverlay((current) => (current?.kind === "search" ? null : (current ?? { kind: "search" })));
+        setOverlay((current) => (current?.kind === "search" ? null : dialogOpen ? current : { kind: "search" }));
         return;
       }
-      const typing = event.target instanceof HTMLElement && event.target.closest("input, textarea, [role=dialog], [role=alertdialog]");
-      if (typing || event.ctrlKey || event.metaKey || event.altKey) {
+      const typing = event.target instanceof HTMLElement && event.target.closest("input, textarea");
+      if (dialogOpen || typing || event.ctrlKey || event.metaKey || event.altKey) {
         return;
       }
       if (event.key === "/") {

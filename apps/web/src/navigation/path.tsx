@@ -25,7 +25,8 @@ export function usePath(): string {
 
 export function goTo(path: string, options: { replace?: boolean } = {}) {
   if (options.replace) {
-    window.history.replaceState(null, "", path);
+    // Same entry, new address, so keep what it remembers.
+    window.history.replaceState(window.history.state, "", path);
   } else {
     // Remember how far down this page was, so Back returns to the same spot.
     const scroll = document.getElementById("public-scroll")?.scrollTop ?? 0;

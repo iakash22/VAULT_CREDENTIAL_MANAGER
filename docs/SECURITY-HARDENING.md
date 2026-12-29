@@ -44,6 +44,7 @@ This document maps **attack vectors** to the **controls** implemented in Vault.
 
 **Protections:**
 - **Auto-clear clipboard** after copy (default 30s, `VITE_CLIPBOARD_CLEAR_MS`) via `copyWithAutoClear()`.
+- Browsers refuse the wipe while the tab is in the background. It then runs on return, or after more than a minute the app asks first, so it doesn't erase something copied since.
 - Used on Secret detail copy buttons only for sensitive fields.
 
 ### 5. API abuse / DoS
@@ -91,9 +92,9 @@ This document maps **attack vectors** to the **controls** implemented in Vault.
 ## JWT refresh strategy
 
 1. User logs in → receives JWT (15 min) + holds encryption/vault keys in RAM.
-2. Frontend checks every 30s; when `< 2 min` remains, calls `POST /auth/refresh` with current token.
+2. When 2 minutes remain (or half the token's life, if that is shorter), the frontend calls `POST /auth/refresh` with current token.
 3. Server validates the token and its session, issues **new JWT** with fresh expiry.
 4. Encryption keys stay in memory — user is not prompted again.
-5. If refresh fails (revoked/expired), session **locks** immediately.
+5. If the server rejects the session (revoked/expired), the vault **locks** immediately. If the server can't be reached, the refresh is retried until the current token runs out.
 
 This limits the window for a stolen token while avoiding master-password re-entry every few minutes.

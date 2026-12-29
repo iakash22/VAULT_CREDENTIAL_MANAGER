@@ -42,6 +42,12 @@ export function classifySshKey(text: string): SshKeyKind {
   return "unknown";
 }
 
+/** True when two files would land in the same field, so one would silently replace the other. */
+export function repeatsKeyKind(kinds: SshKeyKind[], expected: "private" | "public"): boolean {
+  const fields = kinds.map((kind) => (kind === "unknown" ? expected : kind));
+  return new Set(fields).size < fields.length;
+}
+
 export function assertKeyMaterial(text: string): string {
   if (text.includes("\0")) {
     throw new Error("That file is not a text key. Drop a .pem, .pub, or OpenSSH key file.");

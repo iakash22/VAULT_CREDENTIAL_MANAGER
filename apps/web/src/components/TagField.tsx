@@ -1,24 +1,24 @@
-import { useState, type KeyboardEvent } from "react";
+import type { KeyboardEvent } from "react";
+import { mergeTags } from "../lib/tags";
 import { Icon } from "./ui/Icon";
-
-const MAX_TAGS = 20;
 
 interface TagFieldProps {
   tags: string[];
   /** Tags already used in this workspace, offered as one-tap suggestions. */
   known: string[];
   onChange: (tags: string[]) => void;
+  /** Typed but not added yet. The form owns it, so saving can include it. */
+  text: string;
+  onTextChange: (text: string) => void;
 }
 
-export function TagField({ tags, known, onChange }: TagFieldProps) {
-  const [text, setText] = useState("");
+export function TagField({ tags, known, onChange, text, onTextChange }: TagFieldProps) {
   const typed = text.trim().toLowerCase();
   const suggestions = known.filter((tag) => !tags.includes(tag) && tag.includes(typed)).slice(0, 6);
 
   function add(raw: string) {
-    const next = raw.split(",").map((tag) => tag.trim().toLowerCase()).filter(Boolean);
-    onChange(Array.from(new Set([...tags, ...next])).slice(0, MAX_TAGS));
-    setText("");
+    onChange(mergeTags(tags, raw));
+    onTextChange("");
   }
 
   function onKeyDown(event: KeyboardEvent) {
@@ -50,7 +50,7 @@ export function TagField({ tags, known, onChange }: TagFieldProps) {
           placeholder={tags.length === 0 ? "Type a tag, then Enter" : ""}
           onKeyDown={onKeyDown}
           onBlur={() => typed && add(text)}
-          onChange={(event) => (event.target.value.includes(",") ? add(event.target.value) : setText(event.target.value))}
+          onChange={(event) => (event.target.value.includes(",") ? add(event.target.value) : onTextChange(event.target.value))}
           className="h-7 min-w-32 flex-1 bg-transparent px-1.5 outline-none placeholder:text-faint"
         />
       </div>

@@ -23,6 +23,14 @@ const AUTH_RATE_LIMIT = {
   timeWindow: "15 minutes",
 } as const;
 
+// Only signed-in browsers get this far, and a 60-second token needs a new one every 30 seconds.
+const REFRESH_RATE_LIMIT = {
+  max: 120,
+  timeWindow: "15 minutes",
+} as const;
+
+const OWNER_EXISTS = "This vault already has an owner. Unlock it instead.";
+
 function assertClientKdfStrength(memoryKiB: number, iterations: number, env: string): void {
   const minMemory = env === "test" ? 8 : 8_192;
   const minIterations = env === "test" ? 1 : 2;
@@ -44,7 +52,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       assertClientKdfStrength(body.kdf.memoryKiB, body.kdf.iterations, app.config.NODE_ENV);
 
       if (app.config.SINGLE_USER_MODE && (await countUsers(db)) >= 1) {
-        throw new HttpError(409, "Registration is closed on this single-user vault");
+        throw new HttpError(409, OWNER_EXISTS);
       }
 
       if (await findUserByUsername(db, body.username)) {
@@ -52,12 +60,21 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       }
 
       const hashed = await hashAuthVerifier(body.authVerifier);
-      const user = await insertUser(db, {
-        username: body.username,
-        authHash: hashed.hash,
-        authSalt: hashed.salt,
-        kdf: body.kdf,
-        wrappedKey: body.wrappedKey,
+      const user = await db.$transaction(async (tx) => {
+        if (app.config.SINGLE_USER_MODE) {
+          // Sign-ups queue here, so two at once can't both become the owner.
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(7236001)`;
+          if ((await tx.user.count()) >= 1) {
+            throw new HttpError(409, OWNER_EXISTS);
+          }
+        }
+        return insertUser(tx, {
+          username: body.username,
+          authHash: hashed.hash,
+          authSalt: hashed.salt,
+          kdf: body.kdf,
+          wrappedKey: body.wrappedKey,
+        });
       }).catch((error: unknown) => {
         // Two sign-ups at once can both pass the check above.
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
@@ -115,7 +132,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
-  app.post("/refresh", { preHandler: app.authenticate, config: { rateLimit: AUTH_RATE_LIMIT } }, async (request) => {
+  app.post("/refresh", { preHandler: app.authenticate, config: { rateLimit: REFRESH_RATE_LIMIT } }, async (request) => {
     if (!request.user) {
       throw new HttpError(401, "Unauthorized");
     }

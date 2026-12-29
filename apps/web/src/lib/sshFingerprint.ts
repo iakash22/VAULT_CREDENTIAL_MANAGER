@@ -1,46 +1,48 @@
+const ALGORITHM = /^(ssh-|ecdsa-sha2-|sk-ssh-|sk-ecdsa-)/;
+
 /** OpenSSH-style SHA256 fingerprint of a public key line. Computed only in the browser. */
 export async function fingerprintPublicKey(publicKey: string): Promise<string | null> {
-  const blob = opensshKeyBlob(publicKey);
-  if (!blob) {
+  const key = parsePublicKeyLine(publicKey);
+  if (!key) {
     return null;
   }
-  const digest = await crypto.subtle.digest("SHA-256", copyBytes(blob));
-  const bytes = new Uint8Array(digest);
-  let binary = "";
-  for (const byte of bytes) {
-    binary += String.fromCharCode(byte);
-  }
+  const digest = await crypto.subtle.digest("SHA-256", key.blob);
+  const binary = String.fromCharCode(...new Uint8Array(digest));
   return `SHA256:${btoa(binary).replace(/=+$/, "")}`;
 }
 
 export function publicKeyAlgorithm(publicKey: string): string | null {
-  const line = publicKey.trim().split(/\s+/)[0];
-  if (!line || line.startsWith("-----")) {
-    return null;
-  }
-  return line;
+  return parsePublicKeyLine(publicKey)?.algorithm ?? null;
 }
 
-function copyBytes(bytes: Uint8Array): ArrayBuffer {
-  const copy = new ArrayBuffer(bytes.byteLength);
-  new Uint8Array(copy).set(bytes);
-  return copy;
-}
-
-function opensshKeyBlob(publicKey: string): Uint8Array | null {
-  const parts = publicKey.trim().split(/\s+/);
-  const encoded = parts.find((part) => part.length > 20 && !part.startsWith("ssh-") && !part.startsWith("ecdsa-") && !part.startsWith("sk-"));
-  if (!encoded) {
-    return null;
-  }
-  try {
-    const binary = atob(encoded);
-    const bytes = new Uint8Array(binary.length);
-    for (let index = 0; index < binary.length; index += 1) {
-      bytes[index] = binary.charCodeAt(index);
+/**
+ * Reads the one-line OpenSSH format, "ssh-ed25519 AAAA… comment". PEM and RFC 4716 files
+ * wrap their data differently, so they return null rather than a wrong fingerprint.
+ */
+function parsePublicKeyLine(publicKey: string): { algorithm: string; blob: Uint8Array<ArrayBuffer> } | null {
+  const words = publicKey.trim().split(/\s+/);
+  for (const [index, algorithm] of words.entries()) {
+    const blob = ALGORITHM.test(algorithm) ? decode(words[index + 1] ?? "") : null;
+    if (blob && startsWithName(blob, algorithm)) {
+      return { algorithm, blob };
     }
-    return bytes;
+  }
+  return null;
+}
+
+function decode(base64: string): Uint8Array<ArrayBuffer> | null {
+  try {
+    return Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
   } catch {
     return null;
   }
+}
+
+/** Key data begins with its algorithm's name, after a 4-byte length. */
+function startsWithName(blob: Uint8Array, algorithm: string): boolean {
+  return (
+    blob.length > 4 + algorithm.length &&
+    new DataView(blob.buffer).getUint32(0) === algorithm.length &&
+    String.fromCharCode(...blob.slice(4, 4 + algorithm.length)) === algorithm
+  );
 }

@@ -52,8 +52,8 @@ export async function buildApp(overrides?: Partial<AppConfig>): Promise<FastifyI
     },
   });
 
-  await registerV1Routes(app);
-
+  // Set before the routes: routes registered earlier would keep Fastify's own handler,
+  // which sends internal error messages to the browser.
   app.setNotFoundHandler((_request, reply) => {
     reply.status(404).send({ error: "Not found" });
   });
@@ -68,6 +68,8 @@ export async function buildApp(overrides?: Partial<AppConfig>): Promise<FastifyI
       error: status >= 500 ? "Internal server error" : error.message,
     });
   });
+
+  await registerV1Routes(app);
 
   return app;
 }
